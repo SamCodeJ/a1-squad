@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+﻿import { Inject, Injectable } from "@nestjs/common";
 import {
   ExamId,
   Forecast,
@@ -18,6 +18,7 @@ import { CLOCK, Clock } from "../../common/platform";
 import { notFound } from "../../common/errors";
 import { ExamCatalog } from "../exams/exam-catalog.service";
 import { SessionService } from "../sessions/session.service";
+import { EntitlementService } from "../billing/entitlement.service";
 import { ReadinessPdfData, renderReadinessPdf } from "./pdf";
 import { TargetService } from "./target.service";
 
@@ -43,6 +44,7 @@ export class ReportService {
     @Inject(ExamCatalog) private catalog: ExamCatalog,
     @Inject(SessionService) private sessions: SessionService,
     @Inject(TargetService) private targets: TargetService,
+    @Inject(EntitlementService) private ent: EntitlementService,
   ) {}
 
   private async topicNames(ids: string[]): Promise<Map<string, string>> {
@@ -69,16 +71,24 @@ export class ReportService {
     const weak = weakTopics(edition.config, items);
     const names = await this.topicNames([...new Set([...base.result.topicLoss.map((t) => t.topicId), ...weak.map((w) => w.topicId)])]);
     const adj = await one<{ adjusted_percent: string | null; adjusted_subjects: unknown }>(this.db, "SELECT adjusted_percent, adjusted_subjects FROM session_results WHERE session_id = $1", [sessionId]);
+
+    // Free plan: the score and the top 3 weak topics. Paid plans: the full report.
+    const full = await this.ent.can(student.id, "full_topic_report", edition.examId);
+    const limits = await this.ent.limits();
+    const plan = await this.ent.planFor(student.id, edition.examId);
+    const shown = full ? 10 : limits[plan].topicReportTopics ?? 3;
+    const topicLoss = base.result.topicLoss.map((t) => ({ ...t, topic: names.get(t.topicId) ?? "Topic" }));
     return {
       session: base.session,
       result: {
         ...base.result,
-        topicLoss: base.result.topicLoss.map((t) => ({ ...t, topic: names.get(t.topicId) ?? "Topic" })),
+        topicLoss: full ? topicLoss : topicLoss.slice(0, shown),
         difficultyAdjustedPercent: adj?.adjusted_percent == null ? null : Number(adj.adjusted_percent),
         difficultyAdjustedSubjects: adj?.adjusted_subjects ?? null,
       },
-      weakTopics: weak.slice(0, 10).map((w) => ({ ...w, topic: names.get(w.topicId) ?? "Topic" })),
-      timeManagement: base.timeManagement,
+      weakTopics: weak.slice(0, shown).map((w) => ({ ...w, topic: names.get(w.topicId) ?? "Topic" })),
+      timeManagement: full ? base.timeManagement : null,
+      locked: full ? null : { ...this.ent.locked("full_topic_report"), hidden: ["all_weak_topics", "time_management", "worked_solutions"], moreWeakTopics: Math.max(0, weak.length - shown) },
       mistakes: items.filter((i) => !i.correct).length,
     };
   }
@@ -119,18 +129,34 @@ export class ReportService {
   /** Beta predicted range, gap to the student's target and readiness verdict. */
   async prediction(student: AuthUser, examCode: ExamId) {
     const edition = await this.catalog.getActive(examCode);
+    const target = await this.targets.get(student.id, examCode);
+    // The predicted score is a paid feature; the free plan sees an honest prompt instead of a range.
+    if (!(await this.ent.can(student.id, "prediction", edition.examId))) return { exam: examCode, beta: true, ...this.ent.locked("prediction"), target };
+
     const samples = await this.samples(student.id, edition.examId);
     const f = forecast(edition.config, samples, this.clock.now());
-    const target = await this.targets.get(student.id, examCode);
     const t = target ? { score: target.score } : null;
     await this.snapshot(student.id, edition.editionId, f);
-    const verdict = readiness(edition.config, f, t);
-    return { exam: examCode, beta: true, prediction: f, target, gap: gapToTarget(edition.config, f, t), readiness: verdict, readinessMessage: verdict.level === "not_enough_data" ? null : readinessMessage(verdict.level) };
+    // the Ready / Ready with work / High risk verdict belongs to the Season Pass and School Licence
+    const withVerdict = await this.ent.can(student.id, "readiness_report", edition.examId);
+    const verdict = withVerdict ? readiness(edition.config, f, t) : null;
+    return {
+      exam: examCode,
+      locked: false as const,
+      beta: true,
+      prediction: f,
+      target,
+      gap: gapToTarget(edition.config, f, t),
+      readiness: verdict,
+      readinessMessage: verdict && verdict.level !== "not_enough_data" ? readinessMessage(verdict.level) : null,
+      readinessLocked: withVerdict ? null : this.ent.locked("readiness_report"),
+    };
   }
 
   /** Predictions the student has been shown so far, oldest first - for the progress line. */
   async predictionHistory(student: AuthUser, examCode: ExamId) {
     const edition = await this.catalog.getActive(examCode);
+    await this.ent.require(student.id, "prediction_trend", edition.examId);
     const rows = await all<{ created_at: Date; basis: string; low: string | null; mid: string | null; high: string | null }>(
       this.db,
       "SELECT created_at, basis, low, mid, high FROM predictions WHERE student_id = $1 AND exam_edition_id = $2 ORDER BY created_at, id LIMIT 50",
@@ -156,9 +182,12 @@ export class ReportService {
     return weak.slice(0, 5).map((w) => ({ ...w, topic: names.get(w.topicId) ?? "Topic" }));
   }
 
+  /** Season Pass and School Licence. Others get the locked prompt (with how many weak topics are waiting). */
   async readinessReport(student: AuthUser, examCode: ExamId) {
     const edition = await this.catalog.getActive(examCode);
+    if (!(await this.ent.can(student.id, "readiness_report", edition.examId))) return { exam: examCode, ...this.ent.locked("readiness_report") };
     const p = await this.prediction(student, examCode);
+    if (p.locked !== false || p.readiness === null) return { exam: examCode, ...this.ent.locked("readiness_report") };
     const weak = await this.overallWeakTopics(student.id, edition.examId, edition.config);
     const message = p.readiness.level === "not_enough_data" ? p.readiness.reasons[0]! : readinessMessage(p.readiness.level);
     return { ...p, message, weakTopics: weak };
@@ -169,10 +198,13 @@ export class ReportService {
   /** Builds the PDF now and stores it; the job record lets the app poll the same way a queue would. */
   async createReadinessPdf(student: AuthUser, examCode: ExamId) {
     const now = this.clock.now();
+    await this.ent.require(student.id, "pdf_report", (await this.catalog.getActive(examCode)).examId);
     const job = (await this.db.query<{ id: string }>("INSERT INTO report_jobs (student_id, type, status, params, created_at) VALUES ($1,'readiness_pdf','queued',$2::jsonb,$3) RETURNING id", [student.id, JSON.stringify({ exam: examCode }), now])).rows[0]!.id;
     try {
       const edition = await this.catalog.getActive(examCode);
       const r = await this.readinessReport(student, examCode);
+      if (!("prediction" in r) || r.readiness === null) throw new Error("readiness report not available on this plan");
+      const verdict = r.readiness;
       const nick = (await one<{ nickname: string | null }>(this.db, "SELECT nickname FROM users WHERE id = $1", [student.id]))?.nickname ?? "Student";
       const recent = await all<{ taken_at: Date; kind: "full_mock" | "diagnostic"; overall_percent: string; adjusted_percent: string | null; eligible: boolean }>(
         this.db,
@@ -188,9 +220,9 @@ export class ReportService {
         nickname: nick,
         examName: `${edition.config.name} ${edition.config.year}`,
         generatedOn: lagosDay(now),
-        verdictTitle: { ready: "Ready", ready_with_work: "Ready with work", high_risk: "Needs a plan", not_enough_data: "Not enough information yet" }[r.readiness.level],
+        verdictTitle: { ready: "Ready", ready_with_work: "Ready with work", high_risk: "Needs a plan", not_enough_data: "Not enough information yet" }[verdict.level],
         verdictMessage: r.message,
-        reasons: r.readiness.reasons,
+        reasons: verdict.reasons,
         rangeText,
         basisText: pr.status !== "ok" ? "" : pr.basis === "diagnostic" ? "Based on a short diagnostic (early estimate)." : `Based on your ${pr.usedSessionIds.length} most recent full timed mock${pr.usedSessionIds.length === 1 ? "" : "s"}, adjusted for question difficulty.`,
         note: `${pr.status === "ok" ? pr.note : "Your predicted score shows where you are now, not a guarantee."} Beta feature: ranges get sharper with every full mock.`,
@@ -203,7 +235,7 @@ export class ReportService {
       if (![data.verdictMessage, ...data.reasons].every(isOnBrandTone)) throw new Error("off-brand text in report");
       const pdf = await renderReadinessPdf(data);
       await this.db.tx(async (tx) => {
-        const rid = (await tx.query<{ id: string }>("INSERT INTO readiness_reports (student_id, exam_edition_id, status, inputs, job_id, created_at) VALUES ($1,$2,$3,$4::jsonb,$5,$6) RETURNING id", [student.id, edition.editionId, r.readiness.level, JSON.stringify({ prediction: r.prediction, target: r.target, gap: r.gap }), job, now])).rows[0]!.id;
+        const rid = (await tx.query<{ id: string }>("INSERT INTO readiness_reports (student_id, exam_edition_id, status, inputs, job_id, created_at) VALUES ($1,$2,$3,$4::jsonb,$5,$6) RETURNING id", [student.id, edition.editionId, verdict.level, JSON.stringify({ prediction: r.prediction, target: r.target, gap: r.gap }), job, now])).rows[0]!.id;
         await tx.query("UPDATE report_jobs SET status = 'done', content = $2, content_type = 'application/pdf', completed_at = $3, params = params || $4::jsonb WHERE id = $1", [job, pdf, this.clock.now(), JSON.stringify({ readinessReportId: rid })]);
       });
     } catch (e) {

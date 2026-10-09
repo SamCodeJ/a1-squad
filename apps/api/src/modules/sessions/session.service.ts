@@ -12,7 +12,14 @@ import {
   SubjectResult,
   TopicLoss,
   difficultyAdjusted,
+  addLagosDays,
   diagnosticCount,
+  drillQuota,
+  explain,
+  lagosDay,
+  lagosDayStart,
+  lagosMonthStart,
+  mockQuota,
   optionOrder,
   questionOrder,
   scoreDiagnostic,
@@ -28,6 +35,9 @@ import { AuthUser } from "../../common/auth";
 import { badRequest, conflict, fail, forbidden, isUniqueViolation, notFound } from "../../common/errors";
 import { CLOCK, Clock } from "../../common/platform";
 import { Edition, ExamCatalog } from "../exams/exam-catalog.service";
+import { EntitlementService } from "../billing/entitlement.service";
+import { PracticeLedger } from "../practice/practice-ledger.service";
+import { XpService } from "../practice/xp.service";
 
 export type SessionKind = "diagnostic" | "full_mock" | "drill";
 
@@ -39,7 +49,13 @@ export interface StartInput {
   count?: number;
   supervised?: boolean;
   classSessionId?: string;
+  /** Why a drill was started. Revenge and mistake rounds serve exactly the questions in `questionIds`. */
+  purpose?: Purpose;
+  questionIds?: string[];
+  plan?: { id: string; item: number };
 }
+
+export type Purpose = "practice" | "plan" | "revenge" | "mistakes";
 
 export interface AnswerInput {
   questionId: string;
@@ -72,6 +88,9 @@ export interface SessionRow {
   paused_at: Date | null;
   pause_count: number;
   hints_used: number;
+  purpose: Purpose;
+  daily_plan_id: string | null;
+  plan_item: number | null;
 }
 
 interface KeyRow {
@@ -102,7 +121,14 @@ const DAY_MS = 86_400_000;
 
 @Injectable()
 export class SessionService {
-  constructor(@Inject(DB) private db: Db, @Inject(CLOCK) private clock: Clock, @Inject(ExamCatalog) private catalog: ExamCatalog) {}
+  constructor(
+    @Inject(DB) private db: Db,
+    @Inject(CLOCK) private clock: Clock,
+    @Inject(ExamCatalog) private catalog: ExamCatalog,
+    @Inject(EntitlementService) private ent: EntitlementService,
+    @Inject(PracticeLedger) private ledger: PracticeLedger,
+    @Inject(XpService) private xp: XpService,
+  ) {}
 
   // ------------------------------------------------------------ availability
 
@@ -132,13 +158,44 @@ export class SessionService {
       return { subject: code, fullNeeded: full, diagnosticNeeded: diagnosticCount(full, fraction), unseenAvailable: available, fullMockReady: full > 0 && available >= full };
     });
     const selectionProblems = validateSubjectSelection(cfg, chosen);
+    const plan = await this.ent.planFor(student.id, edition.examId);
+    const limits = await this.ent.limits();
+    const now = this.clock.now();
+    const drill = drillQuota(plan, await this.answeredToday(student.id, now), limits);
+    const mock = mockQuota(plan, await this.mocksThisMonth(student.id, edition.examId, now), limits);
     return {
       exam: examCode,
+      plan,
+      quota: { drillQuestionsRemainingToday: drill.remaining, fullMocksRemainingThisMonth: mock.remaining },
       subjects: rows,
       selectionProblems,
       fullMockAvailable: selectionProblems.length === 0 && rows.length > 0 && rows.every((r) => r.fullMockReady),
+      fullMockAllowedByPlan: mock.allowed,
       diagnosticAvailable: rows.some((r) => r.unseenAvailable > 0),
     };
+  }
+
+  /** Practice questions the student has answered today (Lagos day) in ordinary drills: what the free daily limit counts. */
+  async answeredToday(studentId: string, now: Date, db: Db = this.db): Promise<number> {
+    const day = lagosDay(now);
+    const r = await one<{ n: string }>(
+      db,
+      `SELECT count(*)::text AS n FROM attempts a JOIN exam_sessions s ON s.id = a.session_id
+       WHERE a.student_id = $1 AND a.kind = 'drill' AND s.purpose IN ('practice','plan') AND a.created_at >= $2 AND a.created_at < $3`,
+      [studentId, lagosDayStart(day), lagosDayStart(addLagosDays(day, 1))],
+    );
+    return Number(r!.n);
+  }
+
+  /** Full mocks started this Lagos month for this exam (abandoned ones do not count). */
+  async mocksThisMonth(studentId: string, examId: string, now: Date, db: Db = this.db): Promise<number> {
+    const r = await one<{ n: string }>(
+      db,
+      `SELECT count(*)::text AS n FROM exam_sessions s JOIN exam_editions ed ON ed.id = s.exam_edition_id
+       WHERE s.student_id = $1 AND ed.exam_id = $2 AND s.kind = 'full_mock' AND s.status <> 'abandoned' AND s.started_at >= $3`,
+      [studentId, examId, lagosMonthStart(now)],
+    );
+    return Number(r!.n);
   }
 
   private async chosenSubjects(studentId: string, edition: Edition): Promise<string[]> {
@@ -172,8 +229,30 @@ export class SessionService {
     const cfg = edition.config;
     const now = this.clock.now();
 
+    const purpose: Purpose = input.kind === "drill" ? input.purpose ?? (input.plan ? "plan" : "practice") : "practice";
+    const explicit = input.kind === "drill" && (purpose === "revenge" || purpose === "mistakes") ? input.questionIds ?? [] : null;
+    if (explicit && explicit.length === 0) return fail(409, "nothing_to_review", "There is nothing waiting for you here right now.");
+    if (purpose === "revenge") await this.ent.require(student.id, "revenge_rounds", edition.examId);
+    if (purpose === "mistakes") await this.ent.require(student.id, "mistake_bank", edition.examId);
+
+    // free-plan limits: practice questions per Lagos day, and full mocks per Lagos month
+    const plan = await this.ent.planFor(student.id, edition.examId);
+    const limits = await this.ent.limits();
+    let drillCap: number | null = null;
+    if (input.kind === "drill" && !explicit) {
+      const q = drillQuota(plan, await this.answeredToday(student.id, now), limits);
+      if (!q.allowed) return fail(402, "daily_limit_reached", "You have used today's free practice questions. They refresh tomorrow, or unlock unlimited practice.", { limit: limits[plan].dailyDrillQuestions, resetsAt: lagosDayStart(addLagosDays(lagosDay(now), 1)) });
+      drillCap = q.remaining;
+    }
+    if (input.kind === "full_mock") {
+      const q = mockQuota(plan, await this.mocksThisMonth(student.id, edition.examId, now), limits);
+      if (!q.allowed) return fail(402, "monthly_limit_reached", "You have used this month's free full mock. It refreshes next month, or unlock unlimited mocks.", { limit: limits[plan].mocksPerMonth });
+    }
+
     let subjects: string[];
-    if (input.kind === "drill") {
+    if (explicit) {
+      subjects = [];
+    } else if (input.kind === "drill") {
       if (!input.subjects || input.subjects.length !== 1) return badRequest("one_subject", "Choose one subject for a practice drill.");
       subjects = input.subjects;
       if (!cfg.subjects.some((s) => s.code === subjects[0])) return badRequest("subject_invalid", `${subjects[0]} is not part of ${input.exam}.`);
@@ -196,9 +275,24 @@ export class SessionService {
 
         const picked: { subject: string; chosen: Candidate[]; target: number }[] = [];
         const shortages: { subject: string; needed: number; available: number }[] = [];
-        for (const subject of subjects) {
+        if (explicit) {
+          // revenge and mistake rounds serve exactly these questions (current approved wording), freshly shuffled
+          const found = await all<{ question_id: string; vid: string; topic_id: string; subject: string; difficulty: number }>(
+            tx,
+            `SELECT DISTINCT ON (v.question_id) v.question_id, v.id AS vid, v.topic_id, v.subject, v.difficulty
+             FROM question_versions v JOIN question_exams qe ON qe.question_version_id = v.id
+             WHERE v.status = 'approved' AND qe.exam_id = $1 AND v.question_id = ANY($2::uuid[]) ORDER BY v.question_id, v.version DESC`,
+            [edition.examId, explicit],
+          );
+          const bySubject = new Map<string, Candidate[]>();
+          for (const r of found) bySubject.set(r.subject, [...(bySubject.get(r.subject) ?? []), { questionId: r.question_id, versionId: r.vid, topicId: r.topic_id, subject: r.subject, difficulty: r.difficulty }]);
+          for (const [subject, chosen] of bySubject) picked.push({ subject, chosen, target: chosen.length });
+          subjects = [...bySubject.keys()];
+        }
+        for (const subject of explicit ? [] : subjects) {
           const sub = cfg.subjects.find((s) => s.code === subject)!;
-          const target = input.kind === "full_mock" ? sub.questionCount : input.kind === "diagnostic" ? diagnosticCount(sub.questionCount, fraction) : Math.min(30, Math.max(5, input.count ?? 10));
+          const asked = Math.min(30, Math.max(5, input.count ?? 10));
+          const target = input.kind === "full_mock" ? sub.questionCount : input.kind === "diagnostic" ? diagnosticCount(sub.questionCount, fraction) : drillCap === null ? asked : Math.min(asked, drillCap);
           const pool = await this.candidates(tx, edition.examId, subject, student.id, input.topicId);
           let chosen = selectQuestions(pool.unseen, target, `${seed}|${subject}`, { difficultyMix: input.kind === "diagnostic" ? DIAGNOSTIC_DIFFICULTY_MIX : MOCK_DIFFICULTY_MIX });
           if (input.kind === "drill" && chosen.length < target) {
@@ -229,9 +323,9 @@ export class SessionService {
 
         const s = await one<{ id: string }>(
           tx,
-          `INSERT INTO exam_sessions (student_id, exam_edition_id, kind, subjects, topic_id, seed, supervised, class_session_id, question_count, short, time_limit_seconds, started_at, deadline_at, last_seen_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$12) RETURNING id`,
-          [student.id, edition.editionId, input.kind, used, input.topicId ?? null, seed, input.supervised ?? false, input.classSessionId ?? null, total, short, limit, now, deadline],
+          `INSERT INTO exam_sessions (student_id, exam_edition_id, kind, subjects, topic_id, seed, supervised, class_session_id, question_count, short, time_limit_seconds, started_at, deadline_at, last_seen_at, purpose, daily_plan_id, plan_item)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$12,$14,$15,$16) RETURNING id`,
+          [student.id, edition.editionId, input.kind, used, input.topicId ?? null, seed, input.supervised ?? false, input.classSessionId ?? null, total, short, limit, now, deadline, purpose, input.plan?.id ?? null, input.plan?.item ?? null],
         );
 
         let position = 1;
@@ -340,8 +434,9 @@ export class SessionService {
       const rows = new Map((await this.keyRows(tx, id)).map((r) => [r.question_id, r]));
       let saved = 0;
       let ignored = 0;
-      const feedback: { questionId: string; correct: boolean; correctPosition: number }[] = [];
+      const feedback: { questionId: string; correct: boolean; correctPosition: number; explanation: ReturnType<typeof explain>; xp: number }[] = [];
       const locked: string[] = [];
+      let fullAllowed: boolean | undefined;
 
       for (const a of answers) {
         const q = rows.get(a.questionId);
@@ -375,8 +470,15 @@ export class SessionService {
 
         if (s.kind === "drill" && original !== null) {
           const correct = original === q.correct_index;
-          await this.insertAttempt(tx, { s, q, original, correct, timeSpentMs: a.timeSpentMs ?? null, now });
-          feedback.push({ questionId: a.questionId, correct, correctPosition: q.option_order.indexOf(q.correct_index) });
+          const { xp } = await this.insertAttempt(tx, { s, q, original, correct, timeSpentMs: a.timeSpentMs ?? null, now });
+          fullAllowed ??= await this.fullExplanations(tx, s);
+          const src = await one<{ worked_solution: string | null; option_explanations: (string | null)[] | null }>(
+            tx,
+            "SELECT v.worked_solution, v.option_explanations FROM session_questions sq JOIN question_versions v ON v.id = sq.question_version_id WHERE sq.session_id = $1 AND sq.question_id = $2",
+            [id, a.questionId],
+          );
+          const explanation = explain({ workedSolution: src?.worked_solution, optionExplanations: src?.option_explanations, correctIndex: q.correct_index }, original, fullAllowed);
+          feedback.push({ questionId: a.questionId, correct, correctPosition: q.option_order.indexOf(q.correct_index), explanation, xp });
         }
       }
       await tx.query("UPDATE exam_sessions SET last_seen_at = $2 WHERE id = $1", [id, now]);
@@ -386,13 +488,35 @@ export class SessionService {
     return { ...outcome, closed: undefined, serverNow: now };
   }
 
-  private async insertAttempt(tx: Db, p: { s: SessionRow; q: KeyRow; original: number; correct: boolean; timeSpentMs: number | null; now: Date }) {
+  /** Whether this student's plan includes the full worked solution and wrong-option explanations. */
+  private async fullExplanations(tx: Db, s: SessionRow): Promise<boolean> {
+    const edition = await this.catalog.getByEditionId(s.exam_edition_id, tx);
+    return this.ent.can(s.student_id, "full_explanations", edition.examId, tx);
+  }
+
+  /** Records the attempt and everything that follows from it (mistake bank, revenge schedule, XP) in the same transaction. */
+  private async insertAttempt(tx: Db, p: { s: SessionRow; q: KeyRow; original: number; correct: boolean; timeSpentMs: number | null; now: Date }): Promise<{ xp: number }> {
     const versionId = (await one<{ question_version_id: string }>(tx, "SELECT question_version_id FROM session_questions WHERE session_id = $1 AND question_id = $2", [p.s.id, p.q.question_id]))!.question_version_id;
-    await tx.query(
+    const inserted = await tx.query<{ id: string }>(
       `INSERT INTO attempts (student_id, question_id, question_version_id, session_id, kind, subject, topic_id, selected_option, correct, time_spent_ms, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (session_id, question_id) DO NOTHING`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (session_id, question_id) DO NOTHING RETURNING id`,
       [p.s.student_id, p.q.question_id, versionId, p.s.id, p.s.kind, p.q.subject, p.q.topic_id, p.original, p.correct, p.timeSpentMs, p.now],
     );
+    if (inserted.rows.length === 0) return { xp: 0 };
+    return this.ledger.afterAttempt(tx, {
+      attemptId: Number(inserted.rows[0]!.id),
+      studentId: p.s.student_id,
+      sessionId: p.s.id,
+      sessionKind: p.s.kind,
+      purpose: p.s.purpose,
+      questionId: p.q.question_id,
+      versionId,
+      subject: p.q.subject,
+      topicId: p.q.topic_id,
+      selectedOption: p.original,
+      correct: p.correct,
+      at: p.now,
+    });
   }
 
   /** Pause/resume. A mock that was ever paused no longer counts toward the predicted score. */
@@ -499,6 +623,24 @@ export class SessionService {
       }
     }
     await tx.query("UPDATE exam_sessions SET status = $2, submitted_at = $3, paused_at = NULL WHERE id = $1", [s.id, auto ? "auto_submitted" : "submitted", receivedAt]);
+
+    // effort rewards for finishing; capped per day and idempotent per session
+    if (s.kind === "drill") {
+      const answered = rows.filter((r) => byQ.get(r.question_id)?.selected_option != null).length;
+      await this.xp.award(tx, s.student_id, { kind: "drill_completed", questions: answered }, { type: "session", id: s.id }, receivedAt);
+      if (s.daily_plan_id !== null && s.plan_item !== null) await this.markPlanItemDone(tx, s, receivedAt);
+    } else {
+      await this.xp.award(tx, s.student_id, { kind: "mock_completed", serverValidated: true }, { type: "session", id: s.id }, receivedAt);
+    }
+  }
+
+  /** A daily-plan item is done when its drill is finished; the whole plan completes with its last item. */
+  private async markPlanItemDone(tx: Db, s: SessionRow, at: Date) {
+    const plan = await one<{ items: { doneAt?: string | null }[] }>(tx, "SELECT items FROM daily_plans WHERE id = $1 FOR UPDATE", [s.daily_plan_id]);
+    if (!plan || !plan.items[s.plan_item!]) return;
+    plan.items[s.plan_item!]!.doneAt = at.toISOString();
+    const complete = plan.items.every((i) => !!i.doneAt);
+    await tx.query("UPDATE daily_plans SET items = $2::jsonb, completed_at = CASE WHEN $3 THEN $4::timestamptz ELSE completed_at END WHERE id = $1", [s.daily_plan_id, JSON.stringify(plan.items), complete, at]);
   }
 
   // ------------------------------------------------------------ results
@@ -516,6 +658,14 @@ export class SessionService {
     const answers = await all<StoredAnswer>(this.db, "SELECT question_id, selected_option, selected_position, client_seq, time_spent_ms, change_count, flagged FROM session_answers WHERE session_id = $1", [id]);
     const byQ = new Map(answers.map((a) => [a.question_id, a]));
     const edition = await this.catalog.getByEditionId(s.exam_edition_id);
+    const fullAllowed = await this.ent.can(student.id, "full_explanations", edition.examId);
+    const sources = new Map(
+      (await all<{ question_id: string; worked_solution: string | null; option_explanations: (string | null)[] | null }>(
+        this.db,
+        "SELECT sq.question_id, v.worked_solution, v.option_explanations FROM session_questions sq JOIN question_versions v ON v.id = sq.question_version_id WHERE sq.session_id = $1",
+        [id],
+      )).map((r) => [r.question_id, r]),
+    );
     return {
       session: { id, kind: s.kind, exam: edition.config.id, subjects: s.subjects, status: s.status, supervised: s.supervised, short: s.short, startedAt: s.started_at, submittedAt: r.submitted_at, autoSubmitted: r.auto_submitted },
       result: {
@@ -542,6 +692,8 @@ export class SessionService {
           correctPosition: q.option_order.indexOf(q.correct_index),
           correct: selected !== null && selected === q.correct_index,
           flagged: a?.flagged ?? false,
+          // every plan: the short reason. Paid plans: the full worked solution and why the chosen option is wrong.
+          explanation: explain({ workedSolution: sources.get(q.question_id)?.worked_solution, optionExplanations: sources.get(q.question_id)?.option_explanations, correctIndex: q.correct_index }, selected, fullAllowed),
         };
       }),
     };

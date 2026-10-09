@@ -35,6 +35,11 @@ import { ProfileService } from "./modules/profile/profile.service";
 import { SessionController } from "./modules/sessions/session.controller";
 import { SessionService } from "./modules/sessions/session.service";
 import { ReportController } from "./modules/reports/report.controller";
+import { EntitlementService } from "./modules/billing/entitlement.service";
+import { PracticeController } from "./modules/practice/practice.controller";
+import { PracticeLedger } from "./modules/practice/practice-ledger.service";
+import { PracticeService } from "./modules/practice/practice.service";
+import { XpService } from "./modules/practice/xp.service";
 import { ReportService } from "./modules/reports/report.service";
 import { TargetService } from "./modules/reports/target.service";
 
@@ -70,11 +75,15 @@ export class AppModule {
       AdminConfigService,
       SessionService,
       ReportService,
+      EntitlementService,
+      XpService,
+      PracticeLedger,
+      PracticeService,
       TargetService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },

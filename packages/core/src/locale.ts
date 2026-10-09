@@ -31,3 +31,18 @@ export function formatNaira(kobo: Kobo): string {
   const frac = abs % 100;
   return `${sign}\u20A6${whole}${frac ? "." + frac.toString().padStart(2, "0") : ""}`;
 }
+
+/** The Lagos calendar day `n` days after (or before, if negative) a Lagos day. */
+export function addLagosDays(day: string, n: number): string {
+  return new Date(Date.parse(day + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The instant the Lagos calendar month containing `at` began (midnight on the 1st, Lagos time). */
+export function lagosMonthStart(at: Date): Date {
+  return new Date(Date.parse(lagosDay(at).slice(0, 7) + "-01T00:00:00Z") - LAGOS_OFFSET_MS);
+}
+
+/** The instant a Lagos calendar day began. */
+export function lagosDayStart(day: string): Date {
+  return new Date(Date.parse(day + "T00:00:00Z") - LAGOS_OFFSET_MS);
+}

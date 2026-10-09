@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+﻿import { createHmac, timingSafeEqual } from "node:crypto";
 import { Kobo, naira } from "./locale";
 import { PlanId } from "./entitlements";
 
@@ -14,7 +14,7 @@ import { PlanId } from "./entitlements";
 
 export interface PlanPrice {
   id: string;
-  plan: Exclude<PlanId, "free" | "school">;
+  plan: "weekly" | "season";
   label: string;
   amountKobo: Kobo;
   currency: "NGN";
@@ -26,9 +26,9 @@ export interface PlanPrice {
  * edited by platform admins (permission admin:pricing:write). [CONFIRM] with Readefined.
  */
 export const SEED_PRICES: PlanPrice[] = [
-  { id: "premium_month", plan: "premium", label: "Premium - 1 month", amountKobo: naira(1500), currency: "NGN", durationDays: 30 },
-  { id: "premium_term", plan: "premium", label: "Premium - 1 term (3 months)", amountKobo: naira(3500), currency: "NGN", durationDays: 90 },
-  { id: "premium_exam_season", plan: "premium", label: "Premium - exam season (6 months)", amountKobo: naira(6000), currency: "NGN", durationDays: 180 },
+  { id: "premium_month", plan: "season", label: "Premium - 1 month", amountKobo: naira(1500), currency: "NGN", durationDays: 30 },
+  { id: "premium_term", plan: "season", label: "Premium - 1 term (3 months)", amountKobo: naira(3500), currency: "NGN", durationDays: 90 },
+  { id: "premium_exam_season", plan: "season", label: "Premium - exam season (6 months)", amountKobo: naira(6000), currency: "NGN", durationDays: 180 },
 ];
 
 export type PaymentStatus = "pending" | "success" | "failed" | "flagged";

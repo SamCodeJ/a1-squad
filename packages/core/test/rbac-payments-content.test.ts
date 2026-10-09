@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+﻿import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   AUDITED_PERMISSIONS,
@@ -110,7 +110,7 @@ describe("payments", () => {
     const r = applyWebhook(pending(), success(), price, NOW);
     expect(r.outcome).toBe("granted");
     expect(r.payment.status).toBe("success");
-    expect(r.grant).toMatchObject({ studentId: "stu-1", plan: "premium" });
+    expect(r.grant).toMatchObject({ studentId: "stu-1", plan: "season" });
     expect(r.grant!.expiresAt.getTime() - NOW.getTime()).toBe(30 * 86_400_000);
   });
 

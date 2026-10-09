@@ -1,4 +1,4 @@
-import { lagosDay, lagosDayDiff } from "./locale";
+﻿import { lagosDay, lagosDayDiff } from "./locale";
 
 /**
  * Effort rewards (principles 1 and 3): XP / practice points, streaks, hints.
@@ -12,11 +12,13 @@ import { lagosDay, lagosDayDiff } from "./locale";
  */
 
 export type EffortEvent =
-  | { kind: "drill_question"; firstAttempt: boolean }
+  | { kind: "drill_question"; firstAttempt: boolean; correct: boolean }
   | { kind: "worked_solution_reviewed"; afterWrongAnswer: boolean; firstReviewOfQuestion: boolean }
   | { kind: "drill_completed"; questions: number }
   | { kind: "mock_completed"; serverValidated: boolean }
-  | { kind: "question_of_the_day" };
+  | { kind: "question_of_the_day" }
+  /** A wrong answer coming back for a revenge round (paid) and answered correctly this time. */
+  | { kind: "revenge_review"; correct: boolean };
 
 export const XP_VALUES = {
   drill_question: 2,
@@ -24,6 +26,7 @@ export const XP_VALUES = {
   drill_completed: 10,
   mock_completed: 50,
   question_of_the_day: 5,
+  revenge_review: 5,
 } as const;
 
 /** Minimum questions for a drill to earn the completion bonus (no 1-question farming). */
@@ -34,8 +37,8 @@ export const DAILY_XP_CAP = 200;
 export function xpFor(ev: EffortEvent): number {
   switch (ev.kind) {
     case "drill_question":
-      // Repeating a question you've seen earns nothing - no farming.
-      return ev.firstAttempt ? XP_VALUES.drill_question : 0;
+      // XP is for correct answers, and repeating a question you've seen earns nothing - no farming.
+      return ev.firstAttempt && ev.correct ? XP_VALUES.drill_question : 0;
     case "worked_solution_reviewed":
       return ev.afterWrongAnswer && ev.firstReviewOfQuestion ? XP_VALUES.worked_solution_reviewed : 0;
     case "drill_completed":
@@ -44,6 +47,8 @@ export function xpFor(ev: EffortEvent): number {
       return ev.serverValidated ? XP_VALUES.mock_completed : 0;
     case "question_of_the_day":
       return XP_VALUES.question_of_the_day;
+    case "revenge_review":
+      return ev.correct ? XP_VALUES.revenge_review : 0;
   }
 }
 

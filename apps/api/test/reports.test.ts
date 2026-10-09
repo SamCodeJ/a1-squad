@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Account, TestEnv, answerAll, bearer, createTestEnv, makeStaff, registerStudent, seedBank } from "./helpers";
+﻿import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Account, TestEnv, answerAll, bearer, createTestEnv, grantPlan, makeStaff, registerStudent, seedBank } from "./helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 let env: TestEnv;
@@ -13,9 +13,10 @@ beforeAll(async () => {
 }, 240_000);
 afterAll(() => env.close());
 
-async function student(): Promise<Account> {
+async function student(plan: "season" | "weekly" | "free" = "season"): Promise<Account> {
   const s = await registerStudent(env, { dob: "2000-01-01" });
   await env.api().put("/me/exams").set(bearer(s)).send({ exams: [{ exam: "UTME", subjects: UTME4, primary: true }] }).expect(200);
+  if (plan !== "free") await grantPlan(env, s.id, plan);
   return s;
 }
 
@@ -267,5 +268,65 @@ describe("IRT response view", () => {
     const id = await finish(s, "diagnostic", 0.5);
     const rows = await env.pg.query<{ n: string; has_difficulty: boolean }>("SELECT count(*)::text AS n, bool_and(served_difficulty BETWEEN 1 AND 5) AS has_difficulty FROM irt_responses WHERE session_id = $1", [id]);
     expect(rows.rows[0]).toEqual({ n: "45", has_difficulty: true });
+  });
+});
+
+describe("what each plan sees (R1.4, R1.6)", () => {
+  it("free: the score and the top 3 weak topics, with the rest locked and a way to unlock them", async () => {
+    const free = await student("free");
+    const paid = await student("season");
+    const ids: string[] = [];
+    for (const s of [free, paid]) ids.push(await finish(s, "diagnostic", 0.4));
+    const f = (await env.api().get(`/reports/result/${ids[0]}`).set(bearer(free)).expect(200)).body;
+    const p = (await env.api().get(`/reports/result/${ids[1]}`).set(bearer(paid)).expect(200)).body;
+    expect(f.result.totalPoints).toBeGreaterThan(0);
+    expect(f.result.subjects.length).toBe(4);
+    expect(f.weakTopics.length).toBeLessThanOrEqual(3);
+    expect(f.result.topicLoss.length).toBeLessThanOrEqual(3);
+    expect(f.timeManagement).toBeNull();
+    expect(f.locked).toMatchObject({ locked: true, feature: "full_topic_report", neededPlan: "weekly" });
+    expect(f.locked.moreWeakTopics).toBeGreaterThan(0);
+    expect(f.locked.message).toMatch(/unlock/i);
+    expect(p.weakTopics.length).toBeGreaterThan(3);
+    expect(p.timeManagement).not.toBeNull();
+    expect(p.locked).toBeNull();
+  });
+
+  it("the predicted score needs a paid plan; the target does not", async () => {
+    const free = await student("free");
+    await finish(free, "full_mock", 0.6);
+    await env.api().put("/me/target").set(bearer(free)).send({ exam: "UTME", score: 250 }).expect(200);
+    const r = (await env.api().get("/reports/prediction").query({ exam: "UTME" }).set(bearer(free)).expect(200)).body;
+    expect(r).toMatchObject({ locked: true, feature: "prediction", neededPlan: "weekly", beta: true });
+    expect(r.prediction).toBeUndefined();
+    expect(r.target.score).toBe(250);
+    expect((await env.api().get("/reports/prediction/history").query({ exam: "UTME" }).set(bearer(free))).status).toBe(402);
+    const count = await env.pg.query<{ n: string }>("SELECT count(*)::text AS n FROM predictions WHERE student_id = $1", [free.id]);
+    expect(count.rows[0]!.n).toBe("0");
+  });
+
+  it("Weekly Pass: the prediction and gap, but not the readiness verdict or PDF", async () => {
+    const s = await student("weekly");
+    await finish(s, "full_mock", 0.6);
+    await env.api().put("/me/target").set(bearer(s)).send({ exam: "UTME", score: 300 }).expect(200);
+    const r = (await env.api().get("/reports/prediction").query({ exam: "UTME" }).set(bearer(s)).expect(200)).body;
+    expect(r.prediction.status).toBe("ok");
+    expect(r.gap.kind).toBe("utme_scaled");
+    expect(r.readiness).toBeNull();
+    expect(r.readinessLocked).toMatchObject({ feature: "readiness_report", neededPlan: "season" });
+    expect((await env.api().get("/reports/readiness").query({ exam: "UTME" }).set(bearer(s)).expect(200)).body).toMatchObject({ locked: true, neededPlan: "season" });
+    const pdf = await env.api().post("/reports/readiness/pdf").set(bearer(s)).send({ exam: "UTME" });
+    expect(pdf.status).toBe(402);
+    expect(pdf.body).toMatchObject({ error: "upgrade_required", feature: "pdf_report", neededPlan: "season" });
+    expect((await env.api().get("/reports/prediction/history").query({ exam: "UTME" }).set(bearer(s)).expect(200)).body).toHaveLength(1);
+  });
+
+  it("an expired Season Pass no longer unlocks the readiness report", async () => {
+    const s = await student("season");
+    await finish(s, "full_mock", 0.6);
+    await env.api().put("/me/target").set(bearer(s)).send({ exam: "UTME", score: 300 }).expect(200);
+    expect((await env.api().get("/reports/readiness").query({ exam: "UTME" }).set(bearer(s)).expect(200)).body.locked).toBe(false);
+    await env.pg.query("UPDATE subscriptions SET expires_at = $2 WHERE user_id = $1", [s.id, new Date(env.clock.now().getTime() - 1000)]);
+    expect((await env.api().get("/reports/readiness").query({ exam: "UTME" }).set(bearer(s)).expect(200)).body.locked).toBe(true);
   });
 });

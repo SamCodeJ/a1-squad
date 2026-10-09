@@ -294,7 +294,9 @@ describe("practice drills", () => {
     const key = await correctPositions(env, p.body.session.id);
     const [q1, q2] = p.body.questions;
     const right = await env.api().put(`/sessions/${p.body.session.id}/answers`).set(bearer(s)).send({ answers: [{ questionId: q1.id, selectedPosition: key.get(q1.id), clientSeq: 1 }] }).expect(200);
-    expect(right.body.feedback).toEqual([{ questionId: q1.id, correct: true, correctPosition: key.get(q1.id) }]);
+    expect(right.body.feedback).toHaveLength(1);
+    expect(right.body.feedback[0]).toMatchObject({ questionId: q1.id, correct: true, correctPosition: key.get(q1.id) });
+    expect(right.body.feedback[0].explanation.short).toBeTruthy();
     const wrong = await env.api().put(`/sessions/${p.body.session.id}/answers`).set(bearer(s)).send({ answers: [{ questionId: q2.id, selectedPosition: (key.get(q2.id)! + 1) % 4, clientSeq: 1 }] }).expect(200);
     expect(wrong.body.feedback[0]).toMatchObject({ correct: false });
 

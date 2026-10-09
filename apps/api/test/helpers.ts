@@ -187,3 +187,10 @@ export async function answerAll(env: TestEnv, who: { accessToken: string }, sess
   }
   return answers;
 }
+
+/** Give a student a paid pass (default: a Season Pass for UTME, valid well beyond the test's clock moves). */
+export async function grantPlan(env: TestEnv, userId: string, plan: "weekly" | "season" = "season", exam: "UTME" | "WASSCE" | null = "UTME", days = 400): Promise<void> {
+  const examId = exam ? (await env.pg.query<{ id: string }>("SELECT id FROM exams WHERE code = $1", [exam])).rows[0]!.id : null;
+  const now = env.clock.now();
+  await env.pg.query("INSERT INTO subscriptions (user_id, plan, exam_id, starts_at, expires_at, source) VALUES ($1,$2,$3,$4,$5,'admin')", [userId, plan, examId, now, new Date(now.getTime() + days * 86_400_000)]);
+}

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+﻿import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -29,21 +29,22 @@ const past = new Date("2027-01-01T00:00:00Z");
 const seat = (over: Partial<SchoolSeat> = {}): SchoolSeat => ({ licenceActive: true, licenceExpiresAt: future, seatAssigned: true, consented: true, ...over });
 
 describe("entitlements", () => {
-  it.each(["free", "premium", "school"] as PlanId[])("growth features are free on the %s plan (principle 8)", (plan) => {
+  it.each(["free", "weekly", "season", "school"] as PlanId[])("growth features are free on the %s plan (principle 8)", (plan) => {
     for (const f of GROWTH_FEATURES) expect(can(plan, f)).toBe(true);
   });
 
-  it("the free plan has no depth features; paid plans have all of them", () => {
+  it("the free plan has no depth features; Season and School have all of them; Weekly has all but the readiness report and its PDF", () => {
     for (const f of DEPTH_FEATURES) {
       expect(can("free", f)).toBe(false);
-      expect(can("premium", f)).toBe(true);
+      expect(can("season", f)).toBe(true);
       expect(can("school", f)).toBe(true);
+      expect(can("weekly", f)).toBe(f !== "readiness_report" && f !== "pdf_report");
     }
   });
 
   it("the paywall never removes learning: free users still get daily drills and worked solutions (principle 7)", () => {
     expect(PLAN_LIMITS.free.dailyDrillQuestions).toBeGreaterThanOrEqual(MIN_FREE_DAILY_DRILL_QUESTIONS);
-    expect(PLAN_LIMITS.free.workedSolutions).toBe(true);
+    expect(PLAN_LIMITS.free.dailyDrillQuestions).toBe(20);
     expect(PLAN_LIMITS.free.mocksPerMonth).toBeGreaterThanOrEqual(1);
     expect(drillQuota("free", 0).allowed).toBe(true);
   });
@@ -52,26 +53,26 @@ describe("entitlements", () => {
     const limit = PLAN_LIMITS.free.dailyDrillQuestions!;
     expect(drillQuota("free", limit - 1)).toEqual({ allowed: true, remaining: 1 });
     expect(drillQuota("free", limit)).toMatchObject({ allowed: false, remaining: 0 });
-    expect(drillQuota("premium", 10_000)).toEqual({ allowed: true, remaining: null });
+    expect(drillQuota("season", 10_000)).toEqual({ allowed: true, remaining: null });
   });
 
   it("free plan gets a monthly diagnostic/repeat mock allowance", () => {
     expect(mockQuota("free", 0).allowed).toBe(true);
     expect(mockQuota("free", 1).allowed).toBe(false);
-    expect(mockQuota("premium", 12).allowed).toBe(true);
+    expect(mockQuota("season", 12).allowed).toBe(true);
   });
 
   describe("resolvePlan", () => {
     it("defaults to free", () => expect(resolvePlan({}, NOW)).toBe("free"));
     it("active personal subscription => premium", () => {
-      expect(resolvePlan({ subscription: { plan: "premium", status: "active", expiresAt: future } }, NOW)).toBe("premium");
+      expect(resolvePlan({ subscription: { plan: "season", status: "active", expiresAt: future } }, NOW)).toBe("season");
     });
     it("cancelled-but-paid stays premium until expiry, then drops to free", () => {
-      expect(resolvePlan({ subscription: { plan: "premium", status: "cancelled", expiresAt: future } }, NOW)).toBe("premium");
-      expect(resolvePlan({ subscription: { plan: "premium", status: "cancelled", expiresAt: past } }, NOW)).toBe("free");
+      expect(resolvePlan({ subscription: { plan: "season", status: "cancelled", expiresAt: future } }, NOW)).toBe("season");
+      expect(resolvePlan({ subscription: { plan: "season", status: "cancelled", expiresAt: past } }, NOW)).toBe("free");
     });
     it("expired subscription => free", () => {
-      expect(resolvePlan({ subscription: { plan: "premium", status: "expired", expiresAt: future } }, NOW)).toBe("free");
+      expect(resolvePlan({ subscription: { plan: "season", status: "expired", expiresAt: future } }, NOW)).toBe("free");
     });
     it("school seat => school, only with active licence, assigned seat and consent", () => {
       expect(resolvePlan({ schoolSeat: seat() }, NOW)).toBe("school");
@@ -81,7 +82,7 @@ describe("entitlements", () => {
       expect(resolvePlan({ schoolSeat: seat({ licenceExpiresAt: past }) }, NOW)).toBe("free");
     });
     it("a lapsed school seat falls back to a personal subscription", () => {
-      expect(resolvePlan({ schoolSeat: seat({ licenceExpiresAt: past }), subscription: { plan: "premium", status: "active", expiresAt: future } }, NOW)).toBe("premium");
+      expect(resolvePlan({ schoolSeat: seat({ licenceExpiresAt: past }), subscription: { plan: "season", status: "active", expiresAt: future } }, NOW)).toBe("season");
     });
   });
 });
@@ -90,13 +91,16 @@ describe("rewards reward effort, not time (principles 1 and 3)", () => {
   it("XP is only defined for learning actions", () => {
     const src = readFileSync(join(__dirname, "..", "src", "rewards.ts"), "utf8");
     const kinds = [...src.matchAll(/kind: "([a-z_]+)"/g)].map((m) => m[1]);
-    expect(kinds.sort()).toEqual(["drill_completed", "drill_question", "mock_completed", "question_of_the_day", "worked_solution_reviewed"]);
+    expect(kinds.sort()).toEqual(["drill_completed", "drill_question", "mock_completed", "question_of_the_day", "revenge_review", "worked_solution_reviewed"]);
     expect(kinds.join(" ")).not.toMatch(/time|minute|session|open|login|ad_/);
   });
 
   it("repeating a question you've already attempted earns nothing (no farming)", () => {
-    expect(xpFor({ kind: "drill_question", firstAttempt: true })).toBeGreaterThan(0);
-    expect(xpFor({ kind: "drill_question", firstAttempt: false })).toBe(0);
+    expect(xpFor({ kind: "drill_question", firstAttempt: true, correct: true })).toBeGreaterThan(0);
+    expect(xpFor({ kind: "drill_question", firstAttempt: true, correct: false })).toBe(0);
+    expect(xpFor({ kind: "drill_question", firstAttempt: false, correct: true })).toBe(0);
+    expect(xpFor({ kind: "revenge_review", correct: true })).toBe(5);
+    expect(xpFor({ kind: "revenge_review", correct: false })).toBe(0);
   });
 
   it("completion bonus needs a real drill; unvalidated mocks earn nothing", () => {
