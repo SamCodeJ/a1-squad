@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Authorize, AuthUser, CurrentUser, RateLimited } from "../../common/auth";
 import { parse } from "../../common/errors";
 import { GamificationService } from "../gamification/gamification.service";
+import { ReferralService } from "../sharing/referral.service";
 import { SessionService } from "./session.service";
 
 const uuid = new ParseUUIDPipe();
@@ -22,6 +23,7 @@ export class SessionController {
   constructor(
     @Inject(SessionService) private sessions: SessionService,
     @Inject(GamificationService) private gamification: GamificationService,
+    @Inject(ReferralService) private referrals: ReferralService,
   ) {}
 
   @Authorize("practice:own")
@@ -85,6 +87,12 @@ export class SessionController {
       newBadges = await this.gamification.evaluateBadges(u.id);
     } catch {
       newBadges = [];
+    }
+    // a friend who finishes a diagnostic may earn their inviter a reward; again, never at the cost of the result
+    try {
+      await this.referrals.evaluate(u.id);
+    } catch {
+      /* the hourly sweep will pick it up */
     }
     return { ...result, newBadges };
   }

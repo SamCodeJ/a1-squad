@@ -68,6 +68,11 @@ export const configSchema = z.object({
   MIN_SIGNUP_AGE: z.coerce.number().default(10),
   /** Most students in one friend group (R1.8: configurable, 50 by default). */
   GROUP_MAX_SIZE: z.coerce.number().int().min(2).max(500).default(50),
+  /** Free premium days a referrer earns per referred friend who finishes a diagnostic, and the most rewards per Lagos month (R1.10). */
+  REFERRAL_REWARD_DAYS: z.coerce.number().int().min(1).max(30).default(3),
+  REFERRAL_MONTHLY_CAP: z.coerce.number().int().min(1).max(100).default(5),
+  /** How long a challenge link keeps working. */
+  CHALLENGE_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().default(60),
 });

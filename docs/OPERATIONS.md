@@ -105,3 +105,11 @@ Structured JSON logs without personal data, request IDs, error tracking (Sentry 
 - **Reports about nicknames or groups.** Groups have no chat, so the only user-visible text is the nickname and the group name. Rename or archive a group by setting `friend_groups.archived_at`; suspend the user for a nickname that breaks the rules.
 - **Group size.** `GROUP_MAX_SIZE` (default 50, at most 500) caps new friend groups. Existing groups keep their own limit.
 - **Badge or streak complaints.** Streaks are recomputed from submitted sessions, so a "lost" streak can be checked from `exam_sessions` (a day counts with at least 5 answered questions in a finished session). Badges are in `student_badges`; they are only ever added.
+
+## 10. Sharing and referrals (built in milestone 8)
+
+- **Links.** Challenge links and referral links are built from `PUBLIC_WEB_URL`, so set it to the real public web address before launch (`/c/:token` and `/r/:code` are web pages that call the public API).
+- **Settings.** `REFERRAL_REWARD_DAYS` (default 3), `REFERRAL_MONTHLY_CAP` (default 5) and `CHALLENGE_TTL_DAYS` (default 14). Changing them affects new rewards and links only.
+- **A referrer says "I was not rewarded".** Look at `referrals.status` and `fraud_flags` for the friend: `signed_up` means no finished diagnostic or no parent confirmation yet; `monthly_cap`, `no_verified_phone`, `expired` explain a rejection. To grant a reward by hand, use the admin pass grant (`source = admin`), not an edit to `referrals`.
+- **Abuse.** Public challenge routes are limited to 30 requests a minute per address and 2,000 plays per link; a student can make 20 challenges a day. A link can be killed by setting `challenges.expires_at` to the past. Anonymous plays hold no personal data, so there is nothing to export or delete for a guest.
+- **Share card complaints.** Cards carry a nickname only. If a nickname must be changed for a rule breach, old stored cards keep the old name; delete the student's `share_cards` rows if needed.

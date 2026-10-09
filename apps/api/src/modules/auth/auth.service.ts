@@ -177,6 +177,7 @@ export class AuthService {
           if (!isUniqueViolation(e) || attempt > 4) throw e;
         }
       }
+      if (referredBy) await tx.query("INSERT INTO referrals (referrer_id, referred_id, via, created_at) VALUES ($1,$2,'code',$3) ON CONFLICT DO NOTHING", [referredBy, id, this.clock.now()]);
       for (const pid of policyIds) await tx.query("INSERT INTO policy_acceptances (user_id, policy_version_id) VALUES ($1,$2)", [id, pid]);
 
       if (!minor) {

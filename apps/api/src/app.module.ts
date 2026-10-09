@@ -61,6 +61,10 @@ import { GamificationService } from "./modules/gamification/gamification.service
 import { GroupService } from "./modules/gamification/group.service";
 import { LeaderboardService } from "./modules/gamification/leaderboard.service";
 import { QotdService } from "./modules/gamification/qotd.service";
+import { ChallengeService } from "./modules/sharing/challenge.service";
+import { ReferralService } from "./modules/sharing/referral.service";
+import { ShareService } from "./modules/sharing/share.service";
+import { PublicSharingController, SharingController } from "./modules/sharing/sharing.controller";
 
 export interface AppDeps {
   db: Db;
@@ -122,10 +126,13 @@ export class AppModule {
       QotdService,
       LeaderboardService,
       GroupService,
+      ChallengeService,
+      ShareService,
+      ReferralService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController, GamificationController, GroupController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController, GamificationController, GroupController, SharingController, PublicSharingController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },

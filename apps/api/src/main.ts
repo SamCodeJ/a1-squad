@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { AppModule } from "./app.module";
 import { configureApp } from "./bootstrap";
 import { SessionService } from "./modules/sessions/session.service";
+import { ReferralService } from "./modules/sharing/referral.service";
 import { ParentReportService } from "./modules/classes/parent-report.service";
 import { loadConfig } from "./common/platform";
 import { Db, fromPglite, fromPgPool } from "./db/db";
@@ -42,6 +43,9 @@ async function bootstrap() {
   // weekly parent reports: only does anything on Sunday evening (Lagos); safe if several instances run it
   const parentReports = app.get(ParentReportService);
   setInterval(() => void parentReports.runDue().catch((e) => console.error("parent reports failed", e)), 15 * 60_000).unref();
+  // referral rewards for friends whose parent confirmed their account after the diagnostic; safe with several instances
+  const referrals = app.get(ReferralService);
+  setInterval(() => void referrals.runDue().catch((e) => console.error("referral sweep failed", e)), 30 * 60_000).unref();
   // eslint-disable-next-line no-console
   console.log(`A1 Squad API listening on :${config.PORT} (${config.APP_ENV})`);
 }
