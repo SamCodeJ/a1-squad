@@ -7,7 +7,7 @@
 
 export type ConsentPurpose = "account_processing" | "school_data_sharing" | "parent_reports" | "marketing";
 export type ConsentGrantor = "self" | "parent" | "school";
-export type ConsentMethod = "otp_sms" | "email_link" | "in_app_parent_account" | "signed_form" | "school_bulk_agreement";
+export type ConsentMethod = "otp_sms" | "email_link" | "in_app_parent_account" | "signed_form" | "school_bulk_agreement" | "in_app";
 
 export interface ConsentRecord {
   id: string;

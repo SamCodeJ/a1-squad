@@ -185,7 +185,8 @@ export class ConsentService {
   async withdraw(parent: AuthUser, studentId: string, purpose: "account_processing" | "parent_reports" | "school_data_sharing" | "marketing") {
     await this.activeLink(parent, studentId);
     await this.db.tx(async (tx) => {
-      await tx.query("UPDATE consents SET withdrawn_at = $4 WHERE student_id = $1 AND purpose = $2 AND granted_by_user_id = $3 AND withdrawn_at IS NULL", [studentId, purpose, parent.id, this.clock.now()]);
+      // a guardian can always stop their child's data going to a school, even if the school gave that consent itself
+      await tx.query("UPDATE consents SET withdrawn_at = $4 WHERE student_id = $1 AND purpose = $2 AND (granted_by_user_id = $3 OR $2 = 'school_data_sharing') AND withdrawn_at IS NULL", [studentId, purpose, parent.id, this.clock.now()]);
       if (purpose === "account_processing") {
         const student = await one<{ date_of_birth: Date | null }>(tx, "SELECT date_of_birth FROM users WHERE id = $1", [studentId]);
         const stillValid = await one(tx, "SELECT 1 FROM consents WHERE student_id = $1 AND purpose = 'account_processing' AND withdrawn_at IS NULL AND granted_by_type <> 'self'", [studentId]);

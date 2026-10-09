@@ -8,7 +8,7 @@ export interface AttemptFacts {
   studentId: string;
   sessionId: string;
   sessionKind: "diagnostic" | "full_mock" | "drill";
-  purpose: "practice" | "plan" | "revenge" | "mistakes";
+  purpose: "practice" | "plan" | "revenge" | "mistakes" | "assignment";
   questionId: string;
   versionId: string;
   subject: string;

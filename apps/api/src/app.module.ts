@@ -51,6 +51,11 @@ import { SchoolBillingService } from "./modules/billing/school-billing.service";
 import { VoucherService } from "./modules/billing/voucher.service";
 import { ReportService } from "./modules/reports/report.service";
 import { TargetService } from "./modules/reports/target.service";
+import { ClassService } from "./modules/classes/class.service";
+import { ParentDashboardController, ClassController, SchoolDashboardController, StudentClassController } from "./modules/classes/class.controller";
+import { ParentReportService } from "./modules/classes/parent-report.service";
+import { SchoolDashboardService } from "./modules/classes/school-dashboard.service";
+import { SharingService } from "./modules/classes/sharing.service";
 
 export interface AppDeps {
   db: Db;
@@ -104,10 +109,14 @@ export class AppModule {
       BillingAdminService,
       VoucherService,
       SchoolBillingService,
+      SharingService,
+      ClassService,
+      SchoolDashboardService,
+      ParentReportService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },

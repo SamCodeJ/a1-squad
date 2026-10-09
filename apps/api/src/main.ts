@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { AppModule } from "./app.module";
 import { configureApp } from "./bootstrap";
 import { SessionService } from "./modules/sessions/session.service";
+import { ParentReportService } from "./modules/classes/parent-report.service";
 import { loadConfig } from "./common/platform";
 import { Db, fromPglite, fromPgPool } from "./db/db";
 import { loadMigrations, migrate } from "./db/migrate";
@@ -38,6 +39,9 @@ async function bootstrap() {
   // housekeeping: finish timed tests whose time is up, close abandoned ones
   const sessions = app.get(SessionService);
   setInterval(() => void sessions.sweep().catch((e) => console.error("sweep failed", e)), 60_000).unref();
+  // weekly parent reports: only does anything on Sunday evening (Lagos); safe if several instances run it
+  const parentReports = app.get(ParentReportService);
+  setInterval(() => void parentReports.runDue().catch((e) => console.error("parent reports failed", e)), 15 * 60_000).unref();
   // eslint-disable-next-line no-console
   console.log(`A1 Squad API listening on :${config.PORT} (${config.APP_ENV})`);
 }

@@ -149,6 +149,7 @@ export const RATE_LIMITS = {
   checkout: { limit: 30, windowMs: 3_600_000 },
   /** Voucher codes are guessable only by brute force, so guessing is throttled hard. */
   voucher_redeem: { limit: 8, windowMs: 15 * 60_000 },
+  class_code: { limit: 10, windowMs: 15 * 60_000 },
 } as const satisfies Record<string, RateRule>;
 export type RateLimitKey = keyof typeof RATE_LIMITS;
 

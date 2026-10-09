@@ -53,9 +53,11 @@ export interface StartInput {
   purpose?: Purpose;
   questionIds?: string[];
   plan?: { id: string; item: number };
+  /** Set only by the class assignment flow: the assignment this drill answers. */
+  assignmentId?: string;
 }
 
-export type Purpose = "practice" | "plan" | "revenge" | "mistakes";
+export type Purpose = "practice" | "plan" | "revenge" | "mistakes" | "assignment";
 
 export interface AnswerInput {
   questionId: string;
@@ -192,7 +194,7 @@ export class SessionService {
     const r = await one<{ n: string }>(
       db,
       `SELECT count(*)::text AS n FROM exam_sessions s JOIN exam_editions ed ON ed.id = s.exam_edition_id
-       WHERE s.student_id = $1 AND ed.exam_id = $2 AND s.kind = 'full_mock' AND s.status <> 'abandoned' AND s.started_at >= $3`,
+       WHERE s.student_id = $1 AND ed.exam_id = $2 AND s.kind = 'full_mock' AND NOT s.supervised AND s.status <> 'abandoned' AND s.started_at >= $3`,
       [studentId, examId, lagosMonthStart(now)],
     );
     return Number(r!.n);
@@ -230,7 +232,7 @@ export class SessionService {
     const now = this.clock.now();
 
     const purpose: Purpose = input.kind === "drill" ? input.purpose ?? (input.plan ? "plan" : "practice") : "practice";
-    const explicit = input.kind === "drill" && (purpose === "revenge" || purpose === "mistakes") ? input.questionIds ?? [] : null;
+    const explicit = input.kind === "drill" && (purpose === "revenge" || purpose === "mistakes" || purpose === "assignment") ? input.questionIds ?? [] : null;
     if (explicit && explicit.length === 0) return fail(409, "nothing_to_review", "There is nothing waiting for you here right now.");
     if (purpose === "revenge") await this.ent.require(student.id, "revenge_rounds", edition.examId);
     if (purpose === "mistakes") await this.ent.require(student.id, "mistake_bank", edition.examId);
@@ -244,7 +246,8 @@ export class SessionService {
       if (!q.allowed) return fail(402, "daily_limit_reached", "You have used today's free practice questions. They refresh tomorrow, or unlock unlimited practice.", { limit: limits[plan].dailyDrillQuestions, resetsAt: lagosDayStart(addLagosDays(lagosDay(now), 1)) });
       drillCap = q.remaining;
     }
-    if (input.kind === "full_mock") {
+    // a teacher-run supervised sitting never uses up the student's own free monthly mock
+    if (input.kind === "full_mock" && !input.supervised) {
       const q = mockQuota(plan, await this.mocksThisMonth(student.id, edition.examId, now), limits);
       if (!q.allowed) return fail(402, "monthly_limit_reached", "You have used this month's free full mock. It refreshes next month, or unlock unlimited mocks.", { limit: limits[plan].mocksPerMonth });
     }
@@ -323,9 +326,9 @@ export class SessionService {
 
         const s = await one<{ id: string }>(
           tx,
-          `INSERT INTO exam_sessions (student_id, exam_edition_id, kind, subjects, topic_id, seed, supervised, class_session_id, question_count, short, time_limit_seconds, started_at, deadline_at, last_seen_at, purpose, daily_plan_id, plan_item)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$12,$14,$15,$16) RETURNING id`,
-          [student.id, edition.editionId, input.kind, used, input.topicId ?? null, seed, input.supervised ?? false, input.classSessionId ?? null, total, short, limit, now, deadline, purpose, input.plan?.id ?? null, input.plan?.item ?? null],
+          `INSERT INTO exam_sessions (student_id, exam_edition_id, kind, subjects, topic_id, seed, supervised, class_session_id, question_count, short, time_limit_seconds, started_at, deadline_at, last_seen_at, purpose, daily_plan_id, plan_item, assignment_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$12,$14,$15,$16,$17) RETURNING id`,
+          [student.id, edition.editionId, input.kind, used, input.topicId ?? null, seed, input.supervised ?? false, input.classSessionId ?? null, total, short, limit, now, deadline, purpose, input.plan?.id ?? null, input.plan?.item ?? null, input.assignmentId ?? null],
         );
 
         let position = 1;

@@ -87,3 +87,12 @@ Structured JSON logs without personal data, request IDs, error tracking (Sentry 
 - Vouchers: `POST /admin/voucher-batches` returns the plain codes **once**; export them straight to the print vendor or reseller. Afterwards only the last four characters can be seen.
 - Reseller payouts: `GET /admin/commission`, then `POST /admin/commission/payouts` after paying them. The commission on each code is fixed when it is earned.
 - School invoices: `POST /admin/licences`, then either the school pays the card link, or finance marks it paid after a bank transfer (`POST /admin/invoices/:id/mark-paid`).
+
+
+## 8. Schools, classes and parent reports (built in milestone 6)
+
+- **Onboarding a school.** Platform admin creates the school and its admin (`POST /admin/schools`, `/admin/schools/:id/admins`), creates and activates a licence (`/admin/licences`; a licence stays `pending` until its invoice is paid or an admin marks it paid). Teachers register themselves and the school admin verifies them (`/schools/:id/teachers/pending`, `.../decision`). Teachers then create classes and give students the class code.
+- **Seats and consent.** A seat gives a student the school plan only while the licence is active, and the school sees their results only with a valid sharing consent. Adults agree themselves; for children a parent agrees, or the school ticks that it holds signed guardian consent (recorded and audited). A parent can always withdraw. Keep the signed forms: the school's statement is the only evidence we hold.
+- **Support questions to expect.** "My teacher cannot see my child's results": check the seat, the consent (`GET /me/school-sharing` as the student), that the licence is active and unexpired, and that the child is in that teacher's class. "No weekly report": the child's plan must include it, the parent must be linked, and the child must have the parent-reports consent.
+- **Weekly parent report job.** Runs inside the API every 15 minutes and only acts on Sunday 18:00-21:59 Lagos and Monday from 06:00 (catch-up). To resend a week, delete that week's `parent_reports` rows and run the job again. SMS goes through the SMS provider; check its delivery logs if a parent says nothing arrived.
+- **Real results uploads.** Schools upload CSV (`identifier,exam,year,subject,result`) at `POST /school/results`. Rows are stored in `real_results` for checking the predictor (milestone 9). Each upload is in the audit log with counts only.

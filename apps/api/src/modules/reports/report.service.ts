@@ -193,6 +193,20 @@ export class ReportService {
     return { ...p, message, weakTopics: weak };
   }
 
+  /**
+   * Where a student stands, for a teacher, school admin or parent dashboard. It is NOT gated by the
+   * student's plan (a school licence or a parent's link is what entitles the viewer), so every caller
+   * must already have proved the viewer may see this student's results.
+   */
+  async standing(studentId: string, examCode: ExamId) {
+    const edition = await this.catalog.getActive(examCode);
+    const target = await this.targets.get(studentId, examCode);
+    const f = forecast(edition.config, await this.samples(studentId, edition.examId), this.clock.now());
+    const verdict = readiness(edition.config, f, target ? { score: target.score } : null);
+    const weak = await this.overallWeakTopics(studentId, edition.examId, edition.config);
+    return { forecast: f, target, readiness: verdict, weakTopics: weak };
+  }
+
   // ------------------------------------------------------------ readiness PDF
 
   /** Builds the PDF now and stores it; the job record lets the app poll the same way a queue would. */

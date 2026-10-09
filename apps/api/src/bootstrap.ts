@@ -4,6 +4,8 @@ import { json } from "express";
 /** Request size limits: small by default; only the question-import preview accepts a large file. */
 export const DEFAULT_JSON_LIMIT = "100kb";
 export const IMPORT_JSON_LIMIT = "3mb";
+/** A school's real-results CSV (at most 500 KB of text, plus JSON escaping). */
+export const RESULTS_JSON_LIMIT = "700kb";
 
 /**
  * Shared by `main.ts` and the tests so both run the same HTTP settings.
@@ -13,6 +15,7 @@ export function configureApp(app: NestExpressApplication, opts: { trustProxy?: b
   app.disable("x-powered-by");
   if (opts.trustProxy !== undefined) app.set("trust proxy", opts.trustProxy);
   app.use("/admin/imports/preview", json({ limit: IMPORT_JSON_LIMIT }));
+  app.use("/school/results", json({ limit: RESULTS_JSON_LIMIT }));
   // keep the raw bytes: payment webhooks are verified against an HMAC of the exact body
   app.use(json({ limit: DEFAULT_JSON_LIMIT, verify: (req, _res, buf) => void ((req as { rawBody?: Buffer }).rawBody = buf) }));
   app.use((_req: unknown, res: { setHeader(k: string, v: string): void }, next: () => void) => {

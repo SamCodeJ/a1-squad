@@ -124,7 +124,7 @@ export async function registerStudent(env: TestEnv, o: { nickname?: string; dob?
 }
 
 /** Give an existing user a role directly (staff accounts are created by us, not by sign-up). */
-export async function makeStaff(env: TestEnv, role: "platform_admin" | "content_reviewer" | "school_admin" | "reseller", o: { schoolId?: string; nickname?: string } = {}): Promise<Account> {
+export async function makeStaff(env: TestEnv, role: "platform_admin" | "content_reviewer" | "school_admin" | "reseller" | "teacher", o: { schoolId?: string; nickname?: string } = {}): Promise<Account> {
   const phone = uniquePhone();
   const nickname = o.nickname ?? `Staff${++seq}x`;
   const u = await env.pg.query<{ id: string }>("INSERT INTO users (phone, nickname, status) VALUES ($1,$2,'active') RETURNING id", [e164(phone), nickname]);
