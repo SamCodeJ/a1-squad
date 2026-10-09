@@ -66,6 +66,7 @@ import { ReferralService } from "./modules/sharing/referral.service";
 import { ShareService } from "./modules/sharing/share.service";
 import { PublicSharingController, SharingController } from "./modules/sharing/sharing.controller";
 import { AnalyticsController, KpiController } from "./modules/analytics/analytics.controller";
+import { HealthController } from "./modules/ops/health.controller";
 import { AnalyticsService } from "./modules/analytics/analytics.service";
 import { KpiService } from "./modules/analytics/kpi.service";
 import { NotificationController } from "./modules/notifications/notification.controller";
@@ -143,7 +144,7 @@ export class AppModule {
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController, GamificationController, GroupController, SharingController, PublicSharingController, AnalyticsController, KpiController, NotificationController, ResultController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController, GamificationController, GroupController, SharingController, PublicSharingController, AnalyticsController, KpiController, NotificationController, ResultController, HealthController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },

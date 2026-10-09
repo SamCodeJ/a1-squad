@@ -47,6 +47,7 @@ export const TEST_ENV = {
   APP_ENV: "local",
   JWT_ACCESS_SECRET: "test-access-secret-0123456789",
   OTP_PEPPER: "test-otp-pepper-0123456789",
+  LEADERBOARD_CACHE_SECONDS: "0", // tests change data and read it straight back
   ACCESS_TOKEN_TTL_SECONDS: String(60 * 60 * 24 * 30), // tests move the clock; tokens use real time
 };
 

@@ -13,7 +13,8 @@ import {
   rankBoard,
 } from "@a1/core";
 import { DB, Db, all, one } from "../../db/db";
-import { CLOCK, Clock } from "../../common/platform";
+import { AppConfig, CLOCK, CONFIG, Clock } from "../../common/platform";
+import { TtlCache } from "../../common/ttl-cache";
 import { badRequest } from "../../common/errors";
 import { dayString } from "../billing/pass.service";
 import { ExamCatalog } from "../exams/exam-catalog.service";
@@ -31,7 +32,7 @@ export interface BoardResult {
 
 const UNITS = { improved: "percent_points", consistency: "active_days", correct: "questions" } as const;
 const TOP = 20;
-/** National boards rank at most this many students per measure (a load guard until boards are cached, milestone 10). */
+/** National boards rank at most this many students per measure (a load guard); each board is also cached (LEADERBOARD_CACHE_SECONDS). */
 const NATIONAL_FETCH = 500;
 
 /**
@@ -44,7 +45,11 @@ export class LeaderboardService {
     @Inject(DB) private db: Db,
     @Inject(CLOCK) private clock: Clock,
     @Inject(ExamCatalog) private catalog: ExamCatalog,
+    @Inject(CONFIG) private cfg: AppConfig,
   ) {}
+
+  /** Everyone sees the same national board, so it is computed once a minute, however many ask. */
+  private national = new TtlCache<BoardCandidate[]>(100);
 
   /** The date range for a period. The season is the exam's current (or latest) season. */
   async range(period: LeaderboardPeriod, examId: string): Promise<PeriodRange> {
@@ -122,7 +127,14 @@ export class LeaderboardService {
   async board(f: { examCode: ExamId; measure: LeaderboardMeasure; period: LeaderboardPeriod; ids: string[] | null; viewerId?: string; limit?: number }): Promise<BoardResult> {
     const edition = await this.catalog.getActive(f.examCode);
     const range = await this.range(f.period, edition.examId);
-    const ranked = rankBoard(f.ids !== null && f.ids.length === 0 ? [] : await this.values(f.measure, edition.examId, range, f.ids));
+    const load = () => this.values(f.measure, edition.examId, range, f.ids);
+    const candidates =
+      f.ids !== null && f.ids.length === 0
+        ? []
+        : f.ids === null
+          ? await this.national.getOrLoad(`${edition.examId}:${f.measure}:${range.fromDay}:${range.toDay}`, this.clock.now(), this.cfg.LEADERBOARD_CACHE_SECONDS * 1000, load)
+          : await load();
+    const ranked = rankBoard(candidates);
     const me = f.viewerId ? ranked.find((r) => r.id === f.viewerId) : undefined;
     return {
       exam: f.examCode,

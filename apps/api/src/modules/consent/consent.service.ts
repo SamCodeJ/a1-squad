@@ -130,15 +130,15 @@ export class ConsentService {
       const evidence = JSON.stringify({ parent_phone: maskPhone(r.parent_phone), otp_challenge_id: r.otp_id, consent_request_id: r.id });
       const consent = await one<{ id: string }>(
         tx,
-        `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence)
-         VALUES ($1,'account_processing','parent',$2,'otp_sms',$3,$4::jsonb) RETURNING id`,
-        [student.id, parent.id, privacyId, evidence],
+        `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence, granted_at)
+         VALUES ($1,'account_processing','parent',$2,'otp_sms',$3,$4::jsonb,$5) RETURNING id`,
+        [student.id, parent.id, privacyId, evidence, this.clock.now()],
       );
       if (opts.allowParentReports) {
         await tx.query(
-          `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence)
-           VALUES ($1,'parent_reports','parent',$2,'otp_sms',$3,$4::jsonb)`,
-          [student.id, parent.id, privacyId, evidence],
+          `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence, granted_at)
+           VALUES ($1,'parent_reports','parent',$2,'otp_sms',$3,$4::jsonb,$5)`,
+          [student.id, parent.id, privacyId, evidence, this.clock.now()],
         );
       }
       await tx.query("UPDATE users SET status = 'active', updated_at = now() WHERE id = $1 AND status = 'pending_consent'", [student.id]);
@@ -164,18 +164,18 @@ export class ConsentService {
       const have = await one(tx, "SELECT 1 FROM consents WHERE student_id = $1 AND purpose = 'account_processing' AND withdrawn_at IS NULL AND granted_by_type <> 'self'", [studentId]);
       if (!have) {
         await tx.query(
-          `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence)
-           VALUES ($1,'account_processing','parent',$2,'in_app_parent_account',$3,$4::jsonb)`,
-          [studentId, parent.id, privacyId, evidence],
+          `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence, granted_at)
+           VALUES ($1,'account_processing','parent',$2,'in_app_parent_account',$3,$4::jsonb,$5)`,
+          [studentId, parent.id, privacyId, evidence, this.clock.now()],
         );
       }
       if (allowParentReports) {
         const has = await one(tx, "SELECT 1 FROM consents WHERE student_id = $1 AND purpose = 'parent_reports' AND withdrawn_at IS NULL", [studentId]);
         if (!has) {
           await tx.query(
-            `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence)
-             VALUES ($1,'parent_reports','parent',$2,'in_app_parent_account',$3,$4::jsonb)`,
-            [studentId, parent.id, privacyId, evidence],
+            `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence, granted_at)
+             VALUES ($1,'parent_reports','parent',$2,'in_app_parent_account',$3,$4::jsonb,$5)`,
+            [studentId, parent.id, privacyId, evidence, this.clock.now()],
           );
         }
       }

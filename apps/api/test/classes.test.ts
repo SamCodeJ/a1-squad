@@ -289,7 +289,7 @@ describe("a teacher sees a student's results only when the student shares them w
     await env.api().delete("/me/school-sharing").set(bearer(s)).expect(403);
     // a forged self-consent row would still not count for a minor
     const policy = (await env.pg.query<{ id: string }>("SELECT id FROM policy_versions WHERE kind = 'privacy' LIMIT 1")).rows[0]!.id;
-    await env.pg.query("INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id) VALUES ($1,'school_data_sharing','self',$1,'in_app',$2)", [s.id, policy]);
+    await env.pg.query("INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, granted_at) VALUES ($1,'school_data_sharing','self',$1,'in_app',$2,$3)", [s.id, policy, env.clock.now()]);
     const r1 = await env.api().post("/school/seats").set(bearer(adminA)).send({ studentIds: [s.id] }).expect(201);
     expect(r1.body.skipped[0].reason).toBe("consent_required");
 

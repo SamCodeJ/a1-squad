@@ -342,3 +342,11 @@ Defaults below are what I will build unless told otherwise.
 - No trial exists in Release 1; `trial_started` is accepted but will stay at zero.
 - Scheduler timing (reminder grace of 3 hours, streak warning from 18:00, comeback after 3 days, give up after 30) are constants in `core/notifications.ts`.
 - Push delivery to real phones needs the production push provider and the Android app; only the fake exists.
+## 12. Hardening (milestone 10)
+
+- **Caching**: national leaderboards, the one board every student asks for, go through a small in-process cache (`common/ttl-cache.ts`): entries live `LEADERBOARD_CACHE_SECONDS`, simultaneous requests share one computation, failures are never cached, and the cache is bounded. Class, school and friends boards are never cached (they are small and depend on membership). The cache holds the candidate list only; each viewer's "you" row is computed per request.
+- **Production gate**: `ExamCatalog` serves only `live` editions when `APP_ENV=production`.
+- **Health**: public `GET /health` and `GET /ready`.
+- **Route sweep test**: `apps/api/test/hardening.test.ts` calls every registered route signed out and fails on any unexpected non-401, which makes "deny by default" a checked property rather than a convention.
+- **Load script**: `scripts/load-test.mjs` (no dependencies), with p95 and error-rate targets that fail the run.
+- **Not done here**: accessibility, low-end device and data-use measurement need the apps (OPERATIONS.md section 12 lists the checks and targets); external penetration test; vitest toolchain upgrade (dev-only advisories).

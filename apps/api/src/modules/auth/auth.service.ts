@@ -184,9 +184,9 @@ export class AuthService {
 
       if (!minor) {
         await tx.query(
-          `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence)
-           VALUES ($1,'account_processing','self',$1,$2,$3,$4::jsonb)`,
-          [id, creds.phone ? "otp_sms" : "email_link", policyIds[0], JSON.stringify({ adult: true, age_at_signup: ageOn(dob, this.clock.now()), threshold: ADULT_AGE })],
+          `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence, granted_at)
+           VALUES ($1,'account_processing','self',$1,$2,$3,$4::jsonb,$5)`,
+          [id, creds.phone ? "otp_sms" : "email_link", policyIds[0], JSON.stringify({ adult: true, age_at_signup: ageOn(dob, this.clock.now()), threshold: ADULT_AGE }), this.clock.now()],
         );
       }
       return id;

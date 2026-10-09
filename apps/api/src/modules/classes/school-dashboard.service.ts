@@ -188,9 +188,9 @@ export class SchoolDashboardService {
           consentId = (
             await one<{ id: string }>(
               tx,
-              `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_school_id, method, policy_version_id, evidence)
-               VALUES ($1,'school_data_sharing','school',$2,'school_bulk_agreement',$3,$4::jsonb) RETURNING id`,
-              [studentId, schoolId, resultsPolicy, JSON.stringify({ attested_by_user_id: user.id, statement: "school holds signed guardian consent" })],
+              `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_school_id, method, policy_version_id, evidence, granted_at)
+               VALUES ($1,'school_data_sharing','school',$2,'school_bulk_agreement',$3,$4::jsonb,$5) RETURNING id`,
+              [studentId, schoolId, resultsPolicy, JSON.stringify({ attested_by_user_id: user.id, statement: "school holds signed guardian consent" }), now],
             )
           )!.id;
         }

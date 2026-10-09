@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { ExamConfig, ExamId } from "@a1/core";
 import { DB, Db, all, one } from "../../db/db";
 import { notFound } from "../../common/errors";
+import { AppConfig, CONFIG } from "../../common/platform";
 
 export interface Edition {
   editionId: string;
@@ -15,7 +16,15 @@ type EditionRow = { edition_id: string; exam_id: string; code: ExamId; name: str
 /** Exam structure is DATA. Everything that needs timings, subjects or grade bands loads it here. */
 @Injectable()
 export class ExamCatalog {
-  constructor(@Inject(DB) private db: Db) {}
+  constructor(
+    @Inject(DB) private db: Db,
+    @Inject(CONFIG) private cfg: AppConfig,
+  ) {}
+
+  /** In production students are only ever served editions an admin has taken live (every CONFIRM item resolved). */
+  private get gate() {
+    return this.cfg.APP_ENV === "production" ? " AND ed.status = 'live'" : "";
+  }
 
   private toEdition(r: EditionRow): Edition {
     return {
@@ -31,7 +40,7 @@ export class ExamCatalog {
 
   /** Editions students can currently pick (active in this release). */
   async listActive(db: Db = this.db): Promise<Edition[]> {
-    return (await all<EditionRow>(db, ExamCatalog.SELECT + " WHERE ed.active ORDER BY e.code, ed.year DESC")).map((r) => this.toEdition(r));
+    return (await all<EditionRow>(db, ExamCatalog.SELECT + " WHERE ed.active" + this.gate + " ORDER BY e.code, ed.year DESC")).map((r) => this.toEdition(r));
   }
 
   /** Every exam's newest edition config, including inactive exams (used to validate content that targets them). */
@@ -48,7 +57,7 @@ export class ExamCatalog {
   }
 
   async getActive(code: ExamId, db: Db = this.db): Promise<Edition> {
-    const r = await one<EditionRow>(db, ExamCatalog.SELECT + " WHERE ed.active AND e.code = $1 ORDER BY ed.year DESC LIMIT 1", [code]);
+    const r = await one<EditionRow>(db, ExamCatalog.SELECT + " WHERE ed.active AND e.code = $1" + this.gate + " ORDER BY ed.year DESC LIMIT 1", [code]);
     return r ? this.toEdition(r) : notFound("exam_not_available");
   }
 

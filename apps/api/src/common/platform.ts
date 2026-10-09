@@ -71,6 +71,8 @@ export const configSchema = z.object({
   /** Free premium days a referrer earns per referred friend who finishes a diagnostic, and the most rewards per Lagos month (R1.10). */
   REFERRAL_REWARD_DAYS: z.coerce.number().int().min(1).max(30).default(3),
   REFERRAL_MONTHLY_CAP: z.coerce.number().int().min(1).max(100).default(5),
+  /** National leaderboards are heavy to compute, so each is kept this many seconds and shared by everyone (0 = never cached). */
+  LEADERBOARD_CACHE_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
   /** Free premium days for every student whose real result is verified, whatever the score (R1.12). */
   RESULT_REWARD_DAYS: z.coerce.number().int().min(1).max(60).default(7),
   /** How long a challenge link keeps working. */

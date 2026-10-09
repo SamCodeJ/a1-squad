@@ -89,8 +89,8 @@ export class ResultService {
     if (!(await this.hasConsent(student.id))) {
       const policyId = await this.auth.currentPolicyVersionId("privacy");
       await this.db.query(
-        `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence) VALUES ($1,'results_sharing','self',$1,'in_app',$2,'{}'::jsonb)`,
-        [student.id, policyId],
+        `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence, granted_at) VALUES ($1,'results_sharing','self',$1,'in_app',$2,'{}'::jsonb,$3)`,
+        [student.id, policyId, this.clock.now()],
       );
     }
     await this.analytics.track("consent", student.id, { purpose: "results_sharing", by: "self" });
@@ -108,8 +108,8 @@ export class ResultService {
     if (!(await this.hasConsent(studentId))) {
       const policyId = await this.auth.currentPolicyVersionId("privacy");
       await this.db.query(
-        `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence) VALUES ($1,'results_sharing','parent',$2,'in_app_parent_account',$3,'{}'::jsonb)`,
-        [studentId, parent.id, policyId],
+        `INSERT INTO consents (student_id, purpose, granted_by_type, granted_by_user_id, method, policy_version_id, evidence, granted_at) VALUES ($1,'results_sharing','parent',$2,'in_app_parent_account',$3,'{}'::jsonb,$4)`,
+        [studentId, parent.id, policyId, this.clock.now()],
       );
     }
     await this.analytics.track("consent", studentId, { purpose: "results_sharing", by: "parent" });

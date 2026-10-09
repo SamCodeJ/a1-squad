@@ -38,7 +38,7 @@ Rate limits (`RATE_LIMITS` in `core/security.ts`) are enforced in Redis with a s
 - Redis: leaderboards (sorted sets), rate limits, queues (BullMQ), caches of approved questions by topic.
 - Static assets, question images and share cards via CDN; images compressed to WebP with size variants.
 - Mocks: answers autosave in batches and are idempotent by sequence number, so retries after a dropped connection are safe.
-- **[ACTION]** Load test (Milestone 10): simulate a school lab (e.g. 300 students starting a supervised mock in the same minute) and a registration-day sign-up spike; record p95 latency and error rate before the pilot.
+- **[ACTION]** Load test (script and targets in section 12): simulate a school lab (e.g. 300 students starting a supervised mock in the same minute) and a registration-day sign-up spike; record p95 latency and error rate before the pilot.
 
 ## 4. Backups and recovery
 
@@ -140,3 +140,27 @@ Structured JSON logs without personal data, request IDs, error tracking (Sentry 
 - The queue is `GET /admin/real-results` (permission `admin:moderation:act`). Open the picture at `GET /admin/real-results/:id/slip` (each view is audited), compare it with what the student typed, then decide: `POST /admin/real-results/:id/decision` with `{ "decision": "verify" }` (you may correct the numbers to match the slip) or `{ "decision": "reject", "note": "Why" }` (the student sees the note and can try again).
 - Verifying writes the result into `real_results` (source `self_reported`), gives **the same reward to everyone** (`RESULT_REWARD_DAYS`, default 7 days of weekly-pass access, whatever the score), and **deletes the slip picture** (it holds a name and exam number). Rejections also delete it.
 - The predicted range the student last saw before the exam is stored with the submission. `GET /admin/real-results-accuracy` shows how often real scores fell inside the predicted range. Do not remove the "beta" label until there are at least a few hundred verified pairs.
+## 12. Hardening: load, security, accessibility, devices and data (milestone 10)
+
+### Load testing
+- Run against **staging only**: `node scripts/load-test.mjs --base https://<staging> --users 300 --seconds 120 --token <t1>,<t2>,...`.
+  It mixes the exam list, the national leaderboard (the heaviest read), the profile and the health check, and reports p50/p95/max, error rate, 429s and kB per request per route. It exits 1 when p95 is over 800 ms or errors are over 1 percent.
+- Use several tokens (one per few users): the rate limits are per account and per address and will, correctly, answer 429 to one token hammering the API.
+- Scenarios still to run **[ACTION]** once staging exists: a school lab (300 students starting a supervised mock in one minute) and a sign-up spike on registration day. Record the numbers in the pilot sign-off.
+- National leaderboards are computed once per `LEADERBOARD_CACHE_SECONDS` (default 60; 0 turns caching off) per exam, measure and period, then shared by everyone. A student who switches "show me on leaderboards" off can stay on the national board for up to that long. Each API instance keeps its own cache.
+
+### Health checks and release gate
+- `GET /health` (process is up) and `GET /ready` (database reachable; 503 otherwise) are public and reveal nothing else. Point the load balancer at `/ready` and the uptime monitor at `/health`.
+- In `APP_ENV=production` students are only served exam editions whose status is **live**. A draft or confirmed edition is invisible. The database refuses `live` while any CONFIRM item is open, so an exam cannot reach students before its facts are confirmed.
+
+### Security review (what was checked)
+- Deny by default: a test enumerates every route and calls it signed out. Anything that does not answer 401 must be on the reviewed public list (login, registration, OTP, token refresh and logout, consent links, schools and exams lists, licence requests, payment webhooks, public challenge links, referral short links, health). A new public route fails the test until it is added there on purpose.
+- Result slips, the KPI dashboard and the moderation queue refuse students and content reviewers (tested). Slips are viewed only through an audited call and are deleted after the decision.
+- Dependencies: `npm audit --omit=dev` (what ships) reports 0 vulnerabilities. A full `npm audit` reports issues only in the **test toolchain** (vitest, vite, esbuild, tinypool); they are not in the deployed API. Upgrade vitest to 3.x or later on a branch, after the front-end work, and rerun the full suite.
+- Still needs a person **[ACTION]**: an external penetration test before the pilot, secret rotation procedure, and enabling Dependabot on the repository.
+
+### Accessibility, low-end devices and data use (to run on the apps, not the API)
+These cannot be proven until the apps exist. The checks to run before each release:
+- **Accessibility**: screen-reader pass (TalkBack) on sign-up, a practice question, a mock, the report; every tap target at least 44 px; text scales to 200 percent; contrast checked from the theme tokens; nothing relies on colour alone (the readiness verdict has words as well as colours).
+- **Low-end devices**: test on a 2 GB RAM Android phone on Android 9 or later, throttled to slow 3G. Cold start under 4 s, question screen interactive under 2 s, no dropped frames while scrolling a question list.
+- **Data use**: the load script prints kB per request. Targets: a practice question under 5 kB, a full mock download under 300 kB, the home screen under 15 kB, all with gzip or brotli on. The API does not compress responses itself; the reverse proxy or CDN in front of it must (**[ACTION]** confirm at staging with `curl -H "accept-encoding: gzip" -I`).
