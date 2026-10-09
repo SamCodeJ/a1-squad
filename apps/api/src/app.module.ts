@@ -32,6 +32,8 @@ import { ExamCatalog } from "./modules/exams/exam-catalog.service";
 import { ConsentController, ProfileController, SchoolController } from "./modules/people/people.controller";
 import { ParentService, SchoolService } from "./modules/people/people.service";
 import { ProfileService } from "./modules/profile/profile.service";
+import { SessionController } from "./modules/sessions/session.controller";
+import { SessionService } from "./modules/sessions/session.service";
 
 export interface AppDeps {
   db: Db;
@@ -63,10 +65,11 @@ export class AppModule {
       ImportService,
       AiDraftService,
       AdminConfigService,
+      SessionService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },

@@ -134,3 +134,52 @@ export async function loginWithOtp(env: TestEnv, phone: string, id = "", nicknam
   const res = await env.api().post("/auth/login/otp").send({ phone, otp }).expect(200);
   return { id, phone, nickname, accessToken: res.body.session.accessToken, refreshToken: res.body.session.refreshToken };
 }
+
+// ------------------------------------------------------------- question bank
+
+/**
+ * Put approved questions straight into the bank (bypassing the review UI) so session
+ * tests can run full-length papers. Each subject gets three topics; difficulty cycles 1-5.
+ */
+export async function seedBank(env: TestEnv, plan: Record<string, number>, tag = "bank"): Promise<void> {
+  const author = (await env.pg.query<{ id: string }>("INSERT INTO users (email, nickname, status) VALUES ($1,$2,'active') RETURNING id", [`${tag}-author@example.com`, `Au${tag}${++seq}`.slice(0, 20)])).rows[0]!.id;
+  const reviewer = (await env.pg.query<{ id: string }>("INSERT INTO users (email, nickname, status) VALUES ($1,$2,'active') RETURNING id", [`${tag}-reviewer@example.com`, `Re${tag}${++seq}`.slice(0, 20)])).rows[0]!.id;
+  const utme = (await env.pg.query<{ id: string }>("SELECT sv.id FROM syllabus_versions sv JOIN exams e ON e.id = sv.exam_id WHERE e.code = 'UTME'")).rows[0]!.id;
+  const exams = (await env.pg.query<{ id: string }>("SELECT id FROM exams WHERE code IN ('UTME','WASSCE')")).rows.map((r) => r.id);
+  for (const [subject, count] of Object.entries(plan)) {
+    const topicIds: string[] = [];
+    for (let t = 0; t < 3; t++) {
+      const code = `${subject}.${tag}.t${t}`;
+      const row = await env.pg.query<{ id: string }>("INSERT INTO topics (syllabus_version_id, subject, code, name, sort_order) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (syllabus_version_id, code) DO UPDATE SET name = EXCLUDED.name RETURNING id", [utme, subject, code, `${subject} topic ${t}`, t]);
+      topicIds.push(row.rows[0]!.id);
+    }
+    for (let i = 0; i < count; i++) {
+      const q = await env.pg.query<{ id: string }>("INSERT INTO questions (created_by) VALUES ($1) RETURNING id", [author]);
+      const v = await env.pg.query<{ id: string }>(
+        `INSERT INTO question_versions (question_id, version, subject, topic_id, difficulty, source_type, stem, options, correct_index, worked_solution, option_explanations, status, author_id, reviewer_id, reviewed_at)
+         VALUES ($1,1,$2,$3,$4,'original',$5,$6::jsonb,$7,'Worked solution.',$8::jsonb,'approved',$9,$10,now()) RETURNING id`,
+        [q.rows[0]!.id, subject, topicIds[i % 3], (i % 5) + 1, `${tag} ${subject} question ${i}`, JSON.stringify(["alpha", "bravo", "charlie", "delta"].map((o) => `${o} ${i}`)), i % 4, JSON.stringify([null, "x", "y", "z"]), author, reviewer],
+      );
+      for (const exam of exams) await env.pg.query("INSERT INTO question_exams (question_version_id, exam_id) VALUES ($1,$2)", [v.rows[0]!.id, exam]);
+    }
+  }
+}
+
+/** The correct tapped position for every question in a session, read from the server's own tables. */
+export async function correctPositions(env: TestEnv, sessionId: string): Promise<Map<string, number>> {
+  const rows = await env.pg.query<{ question_id: string; option_order: number[]; correct_index: number }>(
+    "SELECT sq.question_id, sq.option_order, v.correct_index FROM session_questions sq JOIN question_versions v ON v.id = sq.question_version_id WHERE sq.session_id = $1",
+    [sessionId],
+  );
+  return new Map(rows.rows.map((r) => [r.question_id, r.option_order.indexOf(r.correct_index)]));
+}
+
+/** Answer every question (correctly, or wrongly) in a session and return the batch that was sent. */
+export async function answerAll(env: TestEnv, who: { accessToken: string }, sessionId: string, mode: "correct" | "wrong" | "none" = "correct", seq = 1) {
+  const key = await correctPositions(env, sessionId);
+  const answers = [...key].map(([questionId, pos]) => ({ questionId, selectedPosition: mode === "correct" ? pos : mode === "wrong" ? (pos + 1) % 4 : null, clientSeq: seq, timeSpentMs: 30_000 }));
+  for (let i = 0; i < answers.length; i += 150) {
+    await env.api().put(`/sessions/${sessionId}/answers`).set(bearer(who)).send({ answers: answers.slice(i, i + 150) }).expect(200);
+  }
+  return answers;
+}

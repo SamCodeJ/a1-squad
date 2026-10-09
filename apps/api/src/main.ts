@@ -4,6 +4,7 @@ import { NestExpressApplication } from "@nestjs/platform-express";
 import { join } from "node:path";
 import { AppModule } from "./app.module";
 import { configureApp } from "./bootstrap";
+import { SessionService } from "./modules/sessions/session.service";
 import { loadConfig } from "./common/platform";
 import { Db, fromPglite, fromPgPool } from "./db/db";
 import { loadMigrations, migrate } from "./db/migrate";
@@ -34,6 +35,9 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot({ db, config }), { bodyParser: false });
   configureApp(app, { trustProxy: 1 /* behind the load balancer: req.ip is the client */, corsOrigins: [config.PUBLIC_WEB_URL] });
   await app.listen(config.PORT);
+  // housekeeping: finish timed tests whose time is up, close abandoned ones
+  const sessions = app.get(SessionService);
+  setInterval(() => void sessions.sweep().catch((e) => console.error("sweep failed", e)), 60_000).unref();
   // eslint-disable-next-line no-console
   console.log(`A1 Squad API listening on :${config.PORT} (${config.APP_ENV})`);
 }
