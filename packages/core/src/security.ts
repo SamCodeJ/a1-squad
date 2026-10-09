@@ -146,6 +146,9 @@ export const RATE_LIMITS = {
   report_content: { limit: 20, windowMs: 3_600_000 },
   report_pdf: { limit: 10, windowMs: 3_600_000 },
   webhook: { limit: 600, windowMs: 60_000 },
+  checkout: { limit: 30, windowMs: 3_600_000 },
+  /** Voucher codes are guessable only by brute force, so guessing is throttled hard. */
+  voucher_redeem: { limit: 8, windowMs: 15 * 60_000 },
 } as const satisfies Record<string, RateRule>;
 export type RateLimitKey = keyof typeof RATE_LIMITS;
 

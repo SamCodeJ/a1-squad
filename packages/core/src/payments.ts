@@ -1,44 +1,25 @@
-﻿import { createHmac, timingSafeEqual } from "node:crypto";
-import { Kobo, naira } from "./locale";
-import { PlanId } from "./entitlements";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { Kobo } from "./locale";
 
 /**
- * Payments (Paystack/Flutterwave). Webhooks are the SOURCE OF TRUTH:
- *  - A payment becomes `success` only through `applyWebhook` after the
- *    signature has been verified. The client redirect/callback can show a
- *    "confirming..." state but can never grant access.
+ * Payments (Paystack and Flutterwave). Webhooks are the SOURCE OF TRUTH:
+ *  - A payment becomes `success` only through `settle` after the signature has
+ *    been verified. The client redirect/callback can show a "confirming..."
+ *    state but can never grant access.
  *  - The paid amount and currency must match what we expected for that
  *    reference; a mismatch grants nothing and flags the payment.
  *  - Processing is idempotent: the same event delivered twice grants once.
+ *
+ * What a payment is FOR (a pass, a school invoice) and how long access lasts is
+ * decided by the API when the payment is created and when it is granted; this
+ * module only decides whether money has really arrived.
  */
 
-export interface PlanPrice {
-  id: string;
-  plan: "weekly" | "season";
-  label: string;
-  amountKobo: Kobo;
-  currency: "NGN";
-  durationDays: number;
-}
-
-/**
- * Placeholder prices so staging works. Real prices live in the database and are
- * edited by platform admins (permission admin:pricing:write). [CONFIRM] with Readefined.
- */
-export const SEED_PRICES: PlanPrice[] = [
-  { id: "premium_month", plan: "season", label: "Premium - 1 month", amountKobo: naira(1500), currency: "NGN", durationDays: 30 },
-  { id: "premium_term", plan: "season", label: "Premium - 1 term (3 months)", amountKobo: naira(3500), currency: "NGN", durationDays: 90 },
-  { id: "premium_exam_season", plan: "season", label: "Premium - exam season (6 months)", amountKobo: naira(6000), currency: "NGN", durationDays: 180 },
-];
-
-export type PaymentStatus = "pending" | "success" | "failed" | "flagged";
+export type PaymentStatus = "pending" | "success" | "failed" | "flagged" | "refunded" | "partially_refunded";
+export type GatewayName = "paystack" | "flutterwave";
 
 export interface PaymentRecord {
   reference: string;
-  /** Student who receives access (often paid by a parent). */
-  studentId: string;
-  payerId: string;
-  priceId: string;
   expectedAmountKobo: Kobo;
   currency: "NGN";
   status: PaymentStatus;
@@ -47,30 +28,39 @@ export interface PaymentRecord {
 }
 
 export interface WebhookEvent {
-  /** Unique per delivery-independent event; used for idempotency. */
+  /** Unique per event; used for idempotency. */
   id: string;
   type: "charge.success" | "charge.failed";
   reference: string;
   amountKobo: Kobo;
   currency: string;
-}
-
-export interface AccessGrant {
-  studentId: string;
-  plan: PlanPrice["plan"];
-  startsAt: Date;
-  expiresAt: Date;
+  /** The provider's own transaction id (needed later to refund). */
+  providerId?: string;
 }
 
 export type WebhookOutcome = "granted" | "duplicate" | "amount_mismatch" | "failed_recorded" | "ignored";
+
+const safeEqual = (a: string, b: string) => {
+  const x = Buffer.from(a, "utf8");
+  const y = Buffer.from(b, "utf8");
+  return x.length === y.length && timingSafeEqual(x, y);
+};
 
 /** Verify the `x-paystack-signature` header: HMAC-SHA512 of the RAW body with the secret key. */
 export function verifyPaystackSignature(rawBody: string | Buffer, signatureHeader: string | undefined, secretKey: string): boolean {
   if (!signatureHeader || !secretKey) return false;
   const expected = createHmac("sha512", secretKey).update(rawBody).digest("hex");
-  const a = Buffer.from(expected, "utf8");
-  const b = Buffer.from(signatureHeader.trim().toLowerCase(), "utf8");
-  return a.length === b.length && timingSafeEqual(a, b);
+  return safeEqual(expected, signatureHeader.trim().toLowerCase());
+}
+
+/**
+ * Flutterwave sends the secret hash you configured, verbatim, in `verif-hash`.
+ * (It is a shared secret, not a body signature, so this is compared in constant time and the amount is
+ * ALSO re-verified with the API before granting.)
+ */
+export function verifyFlutterwaveHash(headerValue: string | undefined, secretHash: string): boolean {
+  if (!headerValue || !secretHash) return false;
+  return safeEqual(headerValue.trim(), secretHash);
 }
 
 /** Map a Paystack webhook JSON body to our event, or null if it is not one we handle. */
@@ -84,43 +74,42 @@ export function parsePaystackEvent(body: unknown): WebhookEvent | null {
     reference: b.data.reference,
     amountKobo: b.data.amount,
     currency: (b.data.currency ?? "").toUpperCase(),
+    providerId: b.data.id === undefined ? undefined : String(b.data.id),
   };
 }
 
-export function newPendingPayment(args: { reference: string; studentId: string; payerId: string; price: PlanPrice }): PaymentRecord {
+/** Flutterwave reports amounts in naira (decimal); we work in kobo. */
+export function parseFlutterwaveEvent(body: unknown): WebhookEvent | null {
+  const b = body as { event?: string; data?: { id?: number | string; tx_ref?: string; amount?: number; currency?: string; status?: string } };
+  if (b?.event !== "charge.completed" || !b.data?.tx_ref || typeof b.data.amount !== "number") return null;
+  const status = (b.data.status ?? "").toLowerCase();
+  if (status !== "successful" && status !== "failed") return null;
+  const type = status === "successful" ? "charge.success" : "charge.failed";
   return {
-    reference: args.reference,
-    studentId: args.studentId,
-    payerId: args.payerId,
-    priceId: args.price.id,
-    expectedAmountKobo: args.price.amountKobo,
-    currency: args.price.currency,
-    status: "pending",
-    processedEventIds: [],
+    id: `${type}:${b.data.id ?? b.data.tx_ref}`,
+    type,
+    reference: b.data.tx_ref,
+    amountKobo: Math.round(b.data.amount * 100),
+    currency: (b.data.currency ?? "").toUpperCase(),
+    providerId: b.data.id === undefined ? undefined : String(b.data.id),
   };
 }
 
-export interface WebhookResult {
+export interface SettleResult {
   payment: PaymentRecord;
   outcome: WebhookOutcome;
-  grant?: AccessGrant;
 }
 
-/**
- * @param currentExpiry the student's existing paid-access expiry, so renewals
- *                      extend rather than overwrite.
- */
-export function applyWebhook(payment: PaymentRecord, event: WebhookEvent, price: PlanPrice, now: Date, currentExpiry?: Date | null): WebhookResult {
-  if (event.reference !== payment.reference || price.id !== payment.priceId) return { payment, outcome: "ignored" };
+/** The only function that can turn a payment into `success`. Pure and idempotent. */
+export function settle(payment: PaymentRecord, event: WebhookEvent): SettleResult {
+  if (event.reference !== payment.reference) return { payment, outcome: "ignored" };
   if (payment.processedEventIds.includes(event.id)) return { payment, outcome: "duplicate" };
   const seen = { ...payment, processedEventIds: [...payment.processedEventIds, event.id] };
 
-  // Never downgrade a settled payment.
-  if (payment.status === "success") return { payment: seen, outcome: "duplicate" };
+  // Never downgrade or re-grant a settled payment (including refunded ones).
+  if (payment.status === "success" || payment.status === "refunded" || payment.status === "partially_refunded") return { payment: seen, outcome: "duplicate" };
 
-  if (event.type === "charge.failed") {
-    return { payment: { ...seen, status: "failed" }, outcome: "failed_recorded" };
-  }
+  if (event.type === "charge.failed") return { payment: { ...seen, status: "failed" }, outcome: "failed_recorded" };
 
   if (event.amountKobo !== payment.expectedAmountKobo || event.currency !== payment.currency) {
     return {
@@ -128,12 +117,5 @@ export function applyWebhook(payment: PaymentRecord, event: WebhookEvent, price:
       outcome: "amount_mismatch",
     };
   }
-
-  const startsAt = currentExpiry && currentExpiry > now ? currentExpiry : now;
-  const expiresAt = new Date(startsAt.getTime() + price.durationDays * 86_400_000);
-  return {
-    payment: { ...seen, status: "success", flagReason: undefined },
-    outcome: "granted",
-    grant: { studentId: payment.studentId, plan: price.plan, startsAt, expiresAt },
-  };
+  return { payment: { ...seen, status: "success", flagReason: undefined }, outcome: "granted" };
 }

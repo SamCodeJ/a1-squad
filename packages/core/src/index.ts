@@ -25,3 +25,5 @@ export * from "./report";
 export * from "./explanation";
 export * from "./revenge";
 export * from "./dailyplan";
+export * from "./pricing";
+export * from "./planconfig";

@@ -46,6 +46,7 @@ export const PERMISSIONS = [
   "admin:users:support",
   "admin:moderation:act",
   "admin:vouchers:manage",
+  "admin:refunds:process",
   "admin:kpi:read",
   "admin:audit:read",
   "admin:data_requests:process",
@@ -85,6 +86,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "admin:users:support",
     "admin:moderation:act",
     "admin:vouchers:manage",
+    "admin:refunds:process",
     "admin:kpi:read",
     "admin:audit:read",
     "admin:data_requests:process",
@@ -116,6 +118,7 @@ export const AUDITED_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(
   "admin:users:support",
   "admin:moderation:act",
   "admin:vouchers:manage",
+  "admin:refunds:process",
   "admin:audit:read",
   "admin:data_requests:process",
 ]);

@@ -1,4 +1,4 @@
-﻿import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Account, TestEnv, answerAll, bearer, createTestEnv, grantPlan, makeStaff, registerStudent, seedBank } from "./helpers";
 
 vi.setConfig({ testTimeout: 60_000 });

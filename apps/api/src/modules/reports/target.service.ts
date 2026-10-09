@@ -1,4 +1,4 @@
-﻿import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { ExamId } from "@a1/core";
 import { DB, Db, all, one } from "../../db/db";
 import { AuthUser, userCan } from "../../common/auth";

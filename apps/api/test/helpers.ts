@@ -1,4 +1,4 @@
-﻿import "reflect-metadata";
+import "reflect-metadata";
 import { PGlite } from "@electric-sql/pglite";
 import { Test } from "@nestjs/testing";
 import { INestApplication } from "@nestjs/common";
@@ -13,6 +13,8 @@ import { Clock, FakeEmail, FakePush, FakeSms, loadConfig } from "../src/common/p
 import { Db, fromPglite } from "../src/db/db";
 import { loadMigrations, migrate } from "../src/db/migrate";
 import { seed } from "../src/db/seed";
+import { FlutterwaveGateway, PaystackGateway } from "../src/modules/billing/gateway";
+import { FLW_HASH, FLW_SECRET, FakeProviders, PAYSTACK_SECRET } from "./fake-gateways";
 
 export class TestClock implements Clock {
   constructor(private current = new Date("2026-10-09T09:00:00Z")) {}
@@ -36,6 +38,7 @@ export interface TestEnv {
   push: FakePush;
   clock: TestClock;
   rates: RateStore;
+  providers: FakeProviders;
   api: () => ReturnType<typeof request>;
   close(): Promise<void>;
 }
@@ -47,7 +50,7 @@ export const TEST_ENV = {
   ACCESS_TOKEN_TTL_SECONDS: String(60 * 60 * 24 * 30), // tests move the clock; tokens use real time
 };
 
-export async function createTestEnv(opts: { seedData?: boolean; llm?: LlmClient } = {}): Promise<TestEnv> {
+export async function createTestEnv(opts: { seedData?: boolean; llm?: LlmClient; env?: Record<string, string> } = {}): Promise<TestEnv> {
   const pg = new PGlite();
   await migrate(pg, loadMigrations(join(__dirname, "..", "migrations")));
   if (opts.seedData !== false) await seed(pg);
@@ -57,8 +60,10 @@ export async function createTestEnv(opts: { seedData?: boolean; llm?: LlmClient 
   const push = new FakePush();
   const clock = new TestClock();
   const rates = new RateStore();
+  const providers = new FakeProviders();
+  const gateways = { paystack: new PaystackGateway(PAYSTACK_SECRET, providers.fetch), flutterwave: new FlutterwaveGateway(FLW_SECRET, FLW_HASH, providers.fetch) };
   const mod = await Test.createTestingModule({
-    imports: [AppModule.forRoot({ db, config: loadConfig(TEST_ENV), clock, sms, email, push, llm: opts.llm, rateStore: rates })],
+    imports: [AppModule.forRoot({ db, config: loadConfig({ ...TEST_ENV, ...opts.env }), clock, sms, email, push, llm: opts.llm, rateStore: rates, gateways })],
   }).compile();
   const app = mod.createNestApplication<NestExpressApplication>({ bodyParser: false });
   configureApp(app, { trustProxy: true }); // trust X-Forwarded-For so tests can simulate different client IPs
@@ -72,6 +77,7 @@ export async function createTestEnv(opts: { seedData?: boolean; llm?: LlmClient 
     push,
     clock,
     rates,
+    providers,
     api: () => request(app.getHttpServer()),
     close: async () => {
       await app.close();

@@ -1,4 +1,4 @@
-﻿import { DynamicModule, Module } from "@nestjs/common";
+import { DynamicModule, Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { AccessGuard, RATE_STORE, RateStore, TokenService, UserLoader } from "./common/auth";
 import { AuditService } from "./common/audit.service";
@@ -40,6 +40,15 @@ import { PracticeController } from "./modules/practice/practice.controller";
 import { PracticeLedger } from "./modules/practice/practice-ledger.service";
 import { PracticeService } from "./modules/practice/practice.service";
 import { XpService } from "./modules/practice/xp.service";
+import { BillingAdminController, ResellerController, SchoolBillingController } from "./modules/billing/billing-admin.controller";
+import { BillingAdminService } from "./modules/billing/billing-admin.service";
+import { BillingSettingsService } from "./modules/billing/billing-settings.service";
+import { BillingController, WebhookController } from "./modules/billing/billing.controller";
+import { BillingService } from "./modules/billing/billing.service";
+import { FlutterwaveGateway, GATEWAYS, GatewayMap, PaystackGateway } from "./modules/billing/gateway";
+import { PassService } from "./modules/billing/pass.service";
+import { SchoolBillingService } from "./modules/billing/school-billing.service";
+import { VoucherService } from "./modules/billing/voucher.service";
 import { ReportService } from "./modules/reports/report.service";
 import { TargetService } from "./modules/reports/target.service";
 
@@ -52,6 +61,15 @@ export interface AppDeps {
   push?: PushProvider;
   llm?: LlmClient;
   rateStore?: RateStore;
+  /** Payment gateways. Defaults to the ones configured by environment variables. */
+  gateways?: GatewayMap;
+}
+
+function gatewaysFromConfig(c: AppConfig): GatewayMap {
+  const g: GatewayMap = {};
+  if (c.PAYSTACK_SECRET_KEY) g.paystack = new PaystackGateway(c.PAYSTACK_SECRET_KEY);
+  if (c.FLUTTERWAVE_SECRET_KEY && c.FLUTTERWAVE_SECRET_HASH) g.flutterwave = new FlutterwaveGateway(c.FLUTTERWAVE_SECRET_KEY, c.FLUTTERWAVE_SECRET_HASH);
+  return g;
 }
 
 /** Every dependency that touches the outside world is injected, so tests run the real app with fakes. */
@@ -80,10 +98,16 @@ export class AppModule {
       PracticeLedger,
       PracticeService,
       TargetService,
+      BillingSettingsService,
+      PassService,
+      BillingService,
+      BillingAdminService,
+      VoucherService,
+      SchoolBillingService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },
@@ -92,6 +116,7 @@ export class AppModule {
         { provide: EMAIL, useValue: deps.email ?? new FakeEmail() },
         { provide: PUSH, useValue: deps.push ?? new FakePush() },
         { provide: LLM, useValue: deps.llm ?? new NoLlm() },
+        { provide: GATEWAYS, useValue: deps.gateways ?? gatewaysFromConfig(deps.config) },
         { provide: RATE_STORE, useValue: deps.rateStore ?? new RateStore() },
         { provide: APP_GUARD, useClass: AccessGuard },
         ...services,

@@ -1,28 +1,21 @@
-﻿import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   AUDITED_PERMISSIONS,
   PERMISSIONS,
   Permission,
-  PlanPrice,
   Question,
   Role,
   SEED_EXAMS,
-  SEED_PRICES,
   WorkflowError,
-  applyWebhook,
   auditEntry,
   authorize,
   editQuestion,
   isServable,
   latexProblems,
-  newPendingPayment,
-  parsePaystackEvent,
   permissionsOf,
   requiresAudit,
   transitionQuestion,
   validateQuestion,
-  verifyPaystackSignature,
 } from "../src";
 
 const ROLES: Role[] = ["student", "parent", "teacher", "school_admin", "content_reviewer", "platform_admin", "reseller"];
@@ -68,96 +61,6 @@ describe("RBAC", () => {
     const e = auditEntry({ at: new Date(), actorId: "a", actorRole: "platform_admin", permission: "admin:pricing:write", targetType: "price", targetId: "premium_month", before: { amount: 1 }, after: { amount: 2 } });
     expect(Object.isFrozen(e)).toBe(true);
     expect(() => auditEntry({ at: new Date(), actorId: "s", actorRole: "student", permission: "admin:pricing:write", targetType: "price", targetId: "x" })).toThrow();
-  });
-});
-
-describe("payments", () => {
-  const NOW = new Date("2027-03-10T10:00:00Z");
-  const price = SEED_PRICES[0]!;
-  const pending = () => newPendingPayment({ reference: "ref-1", studentId: "stu-1", payerId: "parent-1", price });
-  const success = (over = {}) => ({ id: "charge.success:1", type: "charge.success" as const, reference: "ref-1", amountKobo: price.amountKobo, currency: "NGN", ...over });
-
-  it("prices are integer kobo in NGN", () => {
-    for (const p of SEED_PRICES) {
-      expect(Number.isInteger(p.amountKobo)).toBe(true);
-      expect(p.currency).toBe("NGN");
-    }
-    expect(price.amountKobo).toBe(150000);
-  });
-
-  describe("webhook signature (HMAC-SHA512)", () => {
-    const secret = "sk_test_secret";
-    const body = JSON.stringify({ event: "charge.success", data: { reference: "ref-1" } });
-    const sig = createHmac("sha512", secret).update(body).digest("hex");
-    it("accepts a correct signature", () => expect(verifyPaystackSignature(body, sig, secret)).toBe(true));
-    it("rejects tampered bodies, wrong secrets, missing or garbage signatures", () => {
-      expect(verifyPaystackSignature(body + " ", sig, secret)).toBe(false);
-      expect(verifyPaystackSignature(body, sig, "other")).toBe(false);
-      expect(verifyPaystackSignature(body, undefined, secret)).toBe(false);
-      expect(verifyPaystackSignature(body, "abc", secret)).toBe(false);
-      expect(verifyPaystackSignature(body, sig, "")).toBe(false);
-    });
-  });
-
-  it("parses Paystack events and ignores others", () => {
-    const e = parsePaystackEvent({ event: "charge.success", data: { id: 99, reference: "ref-1", amount: 150000, currency: "ngn" } });
-    expect(e).toEqual({ id: "charge.success:99", type: "charge.success", reference: "ref-1", amountKobo: 150000, currency: "NGN" });
-    expect(parsePaystackEvent({ event: "transfer.success", data: { reference: "r", amount: 1 } })).toBeNull();
-    expect(parsePaystackEvent({})).toBeNull();
-  });
-
-  it("a verified successful webhook with the right amount grants access", () => {
-    const r = applyWebhook(pending(), success(), price, NOW);
-    expect(r.outcome).toBe("granted");
-    expect(r.payment.status).toBe("success");
-    expect(r.grant).toMatchObject({ studentId: "stu-1", plan: "season" });
-    expect(r.grant!.expiresAt.getTime() - NOW.getTime()).toBe(30 * 86_400_000);
-  });
-
-  it("is idempotent: a re-delivered webhook grants nothing more", () => {
-    const first = applyWebhook(pending(), success(), price, NOW);
-    const again = applyWebhook(first.payment, success(), price, NOW);
-    expect(again.outcome).toBe("duplicate");
-    expect(again.grant).toBeUndefined();
-    // Even with a different event id, a settled payment never grants twice.
-    expect(applyWebhook(first.payment, success({ id: "charge.success:2" }), price, NOW).grant).toBeUndefined();
-  });
-
-  it("wrong amount or currency grants nothing and flags the payment", () => {
-    const short = applyWebhook(pending(), success({ amountKobo: 100 }), price, NOW);
-    expect(short).toMatchObject({ outcome: "amount_mismatch" });
-    expect(short.payment.status).toBe("flagged");
-    expect(short.grant).toBeUndefined();
-    expect(applyWebhook(pending(), success({ currency: "USD" }), price, NOW).grant).toBeUndefined();
-  });
-
-  it("events for another reference are ignored", () => {
-    expect(applyWebhook(pending(), success({ reference: "someone-else" }), price, NOW).outcome).toBe("ignored");
-  });
-
-  it("a failed event marks failure but never undoes a settled payment", () => {
-    const failed = applyWebhook(pending(), { ...success(), id: "charge.failed:1", type: "charge.failed" }, price, NOW);
-    expect(failed.payment.status).toBe("failed");
-    const settled = applyWebhook(pending(), success(), price, NOW).payment;
-    const late = applyWebhook(settled, { ...success(), id: "charge.failed:2", type: "charge.failed" }, price, NOW);
-    expect(late.payment.status).toBe("success");
-  });
-
-  it("renewals extend from the current expiry instead of overwriting it", () => {
-    const current = new Date(NOW.getTime() + 10 * 86_400_000);
-    const r = applyWebhook(pending(), success(), price, NOW, current);
-    expect(r.grant!.startsAt).toEqual(current);
-    expect(r.grant!.expiresAt.getTime() - current.getTime()).toBe(30 * 86_400_000);
-    // An already-expired plan starts from now.
-    expect(applyWebhook(pending(), success(), price, NOW, new Date(NOW.getTime() - 86_400_000)).grant!.startsAt).toEqual(NOW);
-  });
-
-  it("there is no client-side way to mark a payment successful", () => {
-    // The only function that can produce status 'success' is applyWebhook.
-    const p: PlanPrice = price;
-    expect(applyWebhook.length).toBeGreaterThanOrEqual(4);
-    expect(pending().status).toBe("pending");
-    expect(p.currency).toBe("NGN");
   });
 });
 

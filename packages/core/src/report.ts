@@ -1,4 +1,4 @@
-﻿import { ExamConfig } from "./exams";
+import { ExamConfig } from "./exams";
 import { questionWeight } from "./grading";
 import { DEFAULT_PREDICTION_CONFIG, PredictionConfig, Prediction, PREDICTION_NOTE, predict } from "./prediction";
 import { MockResult } from "./scoring";

@@ -56,6 +56,14 @@ export const configSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(16).optional(),
   OTP_PEPPER: z.string().min(16),
   PAYSTACK_SECRET_KEY: z.string().optional(),
+  FLUTTERWAVE_SECRET_KEY: z.string().optional(),
+  /** The "secret hash" configured in the Flutterwave dashboard; sent back in the verif-hash header. */
+  FLUTTERWAVE_SECRET_HASH: z.string().optional(),
+  PAYMENT_GATEWAY: z.enum(["paystack", "flutterwave"]).default("paystack"),
+  /** Gateways need an email; students often have only a phone, so a placeholder address is used. */
+  PAYMENT_EMAIL_DOMAIN: z.string().default("pay.a1squad.example"),
+  /** Keyed-hash pepper for voucher codes. Falls back to a value derived from OTP_PEPPER. */
+  VOUCHER_PEPPER: z.string().min(16).optional(),
   PUBLIC_WEB_URL: z.string().default("http://localhost:3001"),
   MIN_SIGNUP_AGE: z.coerce.number().default(10),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(900),

@@ -1,4 +1,4 @@
-﻿import { lagosDay, lagosDayDiff } from "./locale";
+import { lagosDay, lagosDayDiff } from "./locale";
 
 /**
  * Effort rewards (principles 1 and 3): XP / practice points, streaks, hints.

@@ -32,7 +32,8 @@ describe("data minimisation (NDPA)", () => {
     const risky = columns.filter((c) => /^(password|otp|otp_code|pin|card_number|cvv|pan)$/i.test(c.column_name));
     expect(risky.map((c) => `${c.table_name}.${c.column_name}`)).toEqual([]);
     const hashes = columns.filter((c) => c.column_name === "password_hash" || c.column_name === "code_hash").map((c) => c.table_name).sort();
-    expect(hashes).toEqual(["otp_challenges", "users"]);
+    // vouchers store only a keyed hash of each code, never the code itself
+    expect(hashes).toEqual(["otp_challenges", "users", "vouchers"]);
   });
 
   it("there are no direct-message tables in this schema (no chat in Release 1)", () => {

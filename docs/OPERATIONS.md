@@ -1,4 +1,4 @@
-﻿# Operations, security and environments
+# Operations, security and environments
 
 Covers the non-functional requirements in `PROJECT_CONTEXT.md` section 6 that are about running the system rather than writing features. Items marked **[ACTION]** need a person with cloud/vendor access; they cannot be done from the repository.
 
@@ -56,3 +56,34 @@ Rate limits (`RATE_LIMITS` in `core/security.ts`) are enforced in Redis with a s
 ## 6. Observability
 
 Structured JSON logs without personal data, request IDs, error tracking (Sentry or similar), uptime checks on `/health`, alerts on: payment webhook failures, queue backlog, OTP provider failures, error rate, p95 latency. **[ACTION: choose and configure provider]**
+
+
+## 7. Payments: setup and operation (built in milestone 5)
+
+**Environment variables** (set per environment; never commit values):
+
+| Variable | Purpose |
+| --- | --- |
+| `PAYMENT_GATEWAY` | `paystack` (default) or `flutterwave`: the gateway used for new checkouts. The other still settles its existing payments. |
+| `PAYSTACK_SECRET_KEY` | Paystack secret key (test key in staging). Also verifies Paystack webhook signatures (HMAC-SHA512 of the raw body). |
+| `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_SECRET_HASH` | Flutterwave API key, and the "secret hash" you type into the Flutterwave dashboard (it comes back in the `verif-hash` header). |
+| `VOUCHER_PEPPER` | Secret used to hash voucher codes (16+ characters). If unset it is derived from `OTP_PEPPER`. **Do not change it after codes have been issued** or every unredeemed code stops working. |
+| `PAYMENT_EMAIL_DOMAIN` | Domain for the placeholder address sent to the gateway for students who signed up with a phone number only. |
+
+**Webhook URLs to register** in the provider dashboards: `https://<api-host>/webhooks/paystack` and `https://<api-host>/webhooks/flutterwave`. They need no login; the signature is the proof. A bad signature gets 401; a handled or already-handled event gets 200; an internal failure returns 5xx so the provider retries.
+
+**Rules that must hold** (all covered by `apps/api/test/billing.test.ts`):
+
+- Access is granted only by a verified webhook, or by the server asking the gateway itself ("I paid but nothing happened" calls `POST /billing/payments/:reference/verify`). Nothing the client says can mark a payment paid.
+- The amount is decided by the server. The paid amount and currency must match the payment record, otherwise the payment is **flagged** and nothing is granted. Look at flagged payments in the CMS (`GET /admin/payments?status=flagged`) and either refund or grant by hand.
+- Every webhook delivery is stored once (`payment_events`, unique per gateway and event id). Re-deliveries and races grant once.
+- A Season Pass whose season ended before the payment was confirmed is flagged, not granted: refund it.
+
+**Refunds** (`POST /admin/payments/:reference/refund`, `admin:refunds:process`): goes through the gateway; a full refund of a pass ends the access it bought. If the gateway cannot do it (for example Flutterwave without a stored transaction id), refund from the provider's dashboard and call the same endpoint with `recordOnly: true`.
+
+**Money tasks and who does them**
+
+- Prices, seasons, early-bird, limits, discount and commission settings: CMS (`/admin/billing/*`, `/admin/seasons`, `/admin/coupons`), all audited.
+- Vouchers: `POST /admin/voucher-batches` returns the plain codes **once**; export them straight to the print vendor or reseller. Afterwards only the last four characters can be seen.
+- Reseller payouts: `GET /admin/commission`, then `POST /admin/commission/payouts` after paying them. The commission on each code is fixed when it is earned.
+- School invoices: `POST /admin/licences`, then either the school pays the card link, or finance marks it paid after a bank transfer (`POST /admin/invoices/:id/mark-paid`).

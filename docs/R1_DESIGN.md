@@ -240,3 +240,23 @@ Defaults below are what I will build unless told otherwise.
 | 8 | Share cards, challenge links, referrals | Anonymous play, referral caps |
 | 9 | Notifications, analytics, KPI dashboard, real results | Quiet hours, marketing cap |
 | 10 | Hardening | Load test, security review, a11y, low-end devices, data usage |
+
+
+## 7. Milestone 5 as built: plans, entitlements and payments
+
+**New tables** (migration `006_billing.sql`): `plan_prices`, `plan_settings`, `coupons`, `coupon_redemptions`, `payments`, `payment_events`, `refunds`, `invoices`, `voucher_batches`, `vouchers`, `commission_payouts`; `seasons` gains an early-bird price; `subscriptions` gains `payment_id`; `school_licences.status` gains `pending` (unpaid licences give no access).
+
+**Entitlement model.** `EntitlementService` is the only place that decides what a user may use. Plans: free, weekly (7 days, one exam), season (to the end of the season for one exam), school (a seat on a paid licence, plus consent). Limits per plan are the defaults in `core/entitlements.ts` with the CMS overrides from `plan_settings.limits` laid over them; `limitsProblems` refuses any combination that breaks a product rule (free keeps at least 5 practice questions a day and 1 full mock a month; a higher plan never gives less than a lower one; a school seat is a full Season Pass). Growth features are not part of the limits structure, so configuration cannot paywall them.
+
+**Money rules (decided, flagged for confirmation)**
+
+- Season price = early-bird price (a season setting) until its last Lagos day, else the plan price. Seed prices: Weekly N500, Season N6,500 (early bird N5,000 until 31 Dec). These are placeholders; real prices and dates are entered in the CMS.
+- Only the single best discount applies (coupon or the 25% sibling discount). The sibling discount is for a linked parent buying the same pass for a second or later child within a year.
+- Weekly Pass spending (same payer, same student, same exam, this season, net of refunds) is deducted from the Season Pass after discounts, and each weekly payment can be credited once.
+- **Minimum charge N100** after discounts and credit, so a card payment is always a real payment and the Season Pass cannot be reached for free by stacking passes. [CONFIRM: default assumed.]
+- Reseller commission is 20% of the batch's face value, frozen when earned. [CONFIRM: earned when the reseller marks the code sold (default) or when it is redeemed; a code redeemed without being marked sold earns commission at redemption either way. Switch in `PUT /admin/billing/settings`.]
+- School licence: N3,000 per student per year (a term is a third), minimum 50 students unless an admin records a pilot waiver. The licence is `pending` until its invoice is paid. [CONFIRM price.] Seat assignment with consent comes with the school dashboard (milestone 6).
+
+**API added** (all under the global access guard): `GET /billing/plans`, `GET /billing/me`, `POST /billing/quote`, `POST /billing/checkout`, `GET /billing/payments[/:ref]`, `POST /billing/payments/:ref/verify`, `GET /billing/payments/:ref/receipt[.pdf]`, `POST /billing/vouchers/redeem`; `POST /webhooks/:gateway`; reseller: `GET /reseller/vouchers`, `POST /reseller/vouchers/sold`, `GET /reseller/commission`; school admin: `GET /school/licences`, `GET /school/invoices`, `GET /school/invoices/:id/pdf`, `POST /school/invoices/:id/pay`; admin: `/admin/billing/overview|prices/:plan|limits|settings`, `/admin/seasons`, `/admin/coupons`, `/admin/payments[/:ref[/refund]]`, `/admin/grants`, `/admin/voucher-batches`, `/admin/vouchers/:id/void`, `/admin/commission[/:id]`, `/admin/commission/payouts`, `/admin/licences`, `/admin/invoices[/:id/mark-paid|void]`. New permission: `admin:refunds:process`.
+
+**Not verified against the real providers.** The Paystack and Flutterwave classes are tested against a scripted fake of each provider's HTTP API (URLs, bodies, response parsing, signature checks are real). They have not been run against the providers' sandboxes; do that before launch.

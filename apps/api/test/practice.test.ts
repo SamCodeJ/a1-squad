@@ -1,4 +1,4 @@
-﻿import { addLagosDays, lagosDay } from "@a1/core";
+import { addLagosDays, lagosDay } from "@a1/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Account, TestEnv, answerAll, bearer, correctPositions, createTestEnv, grantPlan, makeStaff, registerStudent, seedBank } from "./helpers";
 
@@ -440,7 +440,8 @@ describe("report an error", () => {
 
   it("cannot be used to probe questions the student has never seen, and validates input", async () => {
     const s = await student("free");
-    const unseen = (await env.pg.query<{ id: string }>("SELECT id FROM questions WHERE id NOT IN (SELECT question_id FROM session_questions) LIMIT 1")).rows[0]!.id;
+    // a question no session has ever served (a fresh one, so the test does not depend on how much of the bank other tests used)
+    const unseen = (await env.pg.query<{ id: string }>("INSERT INTO questions (created_by) VALUES ($1) RETURNING id", [reviewer.id])).rows[0]!.id;
     await env.api().post(`/questions/${unseen}/report`).set(bearer(s)).send({ category: "typo" }).expect(404);
     const d = await startDrill(s, "english", 5).expect(201);
     await env.api().post(`/questions/${d.body.questions[0].id}/report`).set(bearer(s)).send({ category: "nonsense" }).expect(400);

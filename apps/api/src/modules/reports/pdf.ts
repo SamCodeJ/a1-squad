@@ -1,4 +1,4 @@
-﻿import PDFDocument from "pdfkit";
+import PDFDocument from "pdfkit";
 import { lightTheme as T } from "@a1/theme";
 
 export interface ReadinessPdfData {

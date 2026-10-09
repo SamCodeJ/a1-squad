@@ -1,4 +1,4 @@
-import { SEED_EXAMS } from "@a1/core";
+import { DEFAULT_PRICES, SEED_EXAMS, naira } from "@a1/core";
 import type { SqlExecutor } from "./migrate";
 
 /**
@@ -221,6 +221,18 @@ export async function seed(db: SqlExecutor): Promise<SeedSummary> {
   for (const kind of ["privacy", "terms", "results_sharing"]) {
     await db.query("INSERT INTO policy_versions (kind, version) VALUES ($1,'2027-draft') ON CONFLICT (kind, version) DO NOTHING", [kind]);
   }
+
+  // placeholder prices and seasons so staging works. [CONFIRM] with Readefined: real prices and real exam dates
+  // are entered in the CMS (permissions admin:pricing:write and admin:plans:write).
+  for (const [plan, p] of Object.entries(DEFAULT_PRICES)) {
+    await db.query("INSERT INTO plan_prices (plan, name, amount_kobo, duration_days) VALUES ($1,$2,$3,$4) ON CONFLICT (plan) DO NOTHING", [plan, p.name, p.amountKobo, p.durationDays]);
+  }
+  await db.query(
+    `INSERT INTO seasons (exam_edition_id, starts_on, ends_on, early_bird_until, early_bird_price_kobo)
+     SELECT e.id, make_date(e.year - 1, 9, 1), make_date(e.year, 6, 30), make_date(e.year - 1, 12, 31), $1
+     FROM exam_editions e WHERE e.active AND NOT EXISTS (SELECT 1 FROM seasons s WHERE s.exam_edition_id = e.id)`,
+    [naira(5000)],
+  );
 
   // staff accounts (OTP/email login in staging; no password is seeded)
   const admin = await ensureUser(db, "admin@a1squad.example", "SeedAdmin", "platform_admin");

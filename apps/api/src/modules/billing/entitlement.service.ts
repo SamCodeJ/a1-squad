@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { DepthFeature, PLAN_LIMITS, PersonalSubscription, PlanId, PlanLimits, SchoolSeat, can, paywallMessage, planToUnlock, resolvePlan } from "@a1/core";
+import { DepthFeature, LimitsOverride, PLAN_LIMITS, PersonalSubscription, PlanId, PlanLimits, SchoolSeat, can, mergeLimits, paywallMessage, planToUnlock, resolvePlan } from "@a1/core";
 import { DB, Db, all, one } from "../../db/db";
 import { CLOCK, Clock } from "../../common/platform";
 import { fail } from "../../common/errors";
@@ -12,9 +12,10 @@ import { fail } from "../../common/errors";
 export class EntitlementService {
   constructor(@Inject(DB) private db: Db, @Inject(CLOCK) private clock: Clock) {}
 
-  /** Limits per plan. Defaults live in core; milestone 5 lets admins override them from the database. */
-  async limits(_db: Db = this.db): Promise<Record<PlanId, PlanLimits>> {
-    return PLAN_LIMITS;
+  /** Limits per plan: the defaults in core with any admin overrides from the CMS laid over them. */
+  async limits(db: Db = this.db): Promise<Record<PlanId, PlanLimits>> {
+    const row = await one<{ value: LimitsOverride }>(db, "SELECT value FROM plan_settings WHERE key = 'limits'");
+    return row ? mergeLimits(PLAN_LIMITS, row.value) : PLAN_LIMITS;
   }
 
   private async subscriptions(userId: string, db: Db): Promise<PersonalSubscription[]> {
