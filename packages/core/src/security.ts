@@ -144,6 +144,7 @@ export const RATE_LIMITS = {
   answer_submit: { limit: 120, windowMs: 60_000 },
   public_challenge_play: { limit: 30, windowMs: 60_000 },
   report_content: { limit: 20, windowMs: 3_600_000 },
+  report_pdf: { limit: 10, windowMs: 3_600_000 },
   webhook: { limit: 600, windowMs: 60_000 },
 } as const satisfies Record<string, RateRule>;
 export type RateLimitKey = keyof typeof RATE_LIMITS;

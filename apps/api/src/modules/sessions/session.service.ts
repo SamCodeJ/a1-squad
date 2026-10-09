@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+﻿import { Inject, Injectable } from "@nestjs/common";
 import {
   AnswerKeyItem,
   Candidate,
@@ -11,6 +11,7 @@ import {
   SUBMIT_GRACE_SECONDS,
   SubjectResult,
   TopicLoss,
+  difficultyAdjusted,
   diagnosticCount,
   optionOrder,
   questionOrder,
@@ -81,6 +82,7 @@ interface KeyRow {
   option_order: number[];
   correct_index: number;
   option_count: number;
+  difficulty: number;
   stem: string;
   options: string[];
 }
@@ -312,7 +314,7 @@ export class SessionService {
   private async keyRows(db: Db, sessionId: string): Promise<KeyRow[]> {
     return all<KeyRow>(
       db,
-      `SELECT sq.position, sq.question_id, sq.subject, sq.topic_id, sq.option_order, v.correct_index, jsonb_array_length(v.options)::int AS option_count, v.stem, v.options
+      `SELECT sq.position, sq.question_id, sq.subject, sq.topic_id, sq.option_order, v.correct_index, jsonb_array_length(v.options)::int AS option_count, v.difficulty, v.stem, v.options
        FROM session_questions sq JOIN question_versions v ON v.id = sq.question_version_id WHERE sq.session_id = $1 ORDER BY sq.position`,
       [sessionId],
     );
@@ -474,17 +476,19 @@ export class SessionService {
         flagged: a?.flagged,
       };
     });
+    const adjusted = s.kind === "drill" ? null : difficultyAdjusted(rows.map((r) => ({ questionId: r.question_id, subject: r.subject, topicId: r.topic_id, difficulty: r.difficulty, correct: byQ.get(r.question_id)?.selected_option === r.correct_index })), s.subjects);
     const limitSeconds = s.time_limit_seconds ?? rows.length * 60;
     const tm = timeManagement({ questions: telemetry, limitSeconds });
 
     await tx.query(
       `INSERT INTO session_results (session_id, student_id, exam_edition_id, kind, total_points, total_max, overall_percent, subjects, topic_loss,
-         eligible_for_prediction, ineligible_reasons, supervised, time_management, auto_submitted, taken_at, submitted_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13::jsonb,$14,$15,$16)`,
+         eligible_for_prediction, ineligible_reasons, supervised, time_management, auto_submitted, taken_at, submitted_at, adjusted_percent, adjusted_subjects)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18::jsonb)`,
       [
         s.id, s.student_id, s.exam_edition_id, s.kind, result.totalPoints, result.totalMax, result.overallPercent,
         JSON.stringify(result.subjects), JSON.stringify(result.topicLoss),
         s.kind === "full_mock" && result.eligibleForPrediction, result.ineligibleReasons, s.supervised, JSON.stringify(tm), auto, s.started_at, receivedAt,
+        adjusted ? adjusted.overallPercent : null, adjusted ? JSON.stringify(adjusted.subjects) : null,
       ],
     );
     if (s.kind !== "drill") {

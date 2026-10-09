@@ -21,3 +21,4 @@ export * from "./numeric";
 export * from "./selection";
 export * from "./timing";
 export * from "./diagnostic";
+export * from "./report";

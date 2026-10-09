@@ -1,4 +1,4 @@
-import "reflect-metadata";
+﻿import "reflect-metadata";
 import { PGlite } from "@electric-sql/pglite";
 import { Test } from "@nestjs/testing";
 import { INestApplication } from "@nestjs/common";
@@ -175,9 +175,13 @@ export async function correctPositions(env: TestEnv, sessionId: string): Promise
 }
 
 /** Answer every question (correctly, or wrongly) in a session and return the batch that was sent. */
-export async function answerAll(env: TestEnv, who: { accessToken: string }, sessionId: string, mode: "correct" | "wrong" | "none" = "correct", seq = 1) {
+export async function answerAll(env: TestEnv, who: { accessToken: string }, sessionId: string, mode: "correct" | "wrong" | "none" | number = "correct", seq = 1) {
   const key = await correctPositions(env, sessionId);
-  const answers = [...key].map(([questionId, pos]) => ({ questionId, selectedPosition: mode === "correct" ? pos : mode === "wrong" ? (pos + 1) % 4 : null, clientSeq: seq, timeSpentMs: 30_000 }));
+  const n = key.size;
+  const answers = [...key].map(([questionId, pos], i) => {
+    const right = typeof mode === "number" ? i < Math.round(mode * n) : mode === "correct";
+    return { questionId, selectedPosition: mode === "none" ? null : right ? pos : (pos + 1) % 4, clientSeq: seq, timeSpentMs: 30_000 };
+  });
   for (let i = 0; i < answers.length; i += 150) {
     await env.api().put(`/sessions/${sessionId}/answers`).set(bearer(who)).send({ answers: answers.slice(i, i + 150) }).expect(200);
   }

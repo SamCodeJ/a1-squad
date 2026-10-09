@@ -1,4 +1,4 @@
-import { DynamicModule, Module } from "@nestjs/common";
+﻿import { DynamicModule, Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { AccessGuard, RATE_STORE, RateStore, TokenService, UserLoader } from "./common/auth";
 import { AuditService } from "./common/audit.service";
@@ -34,6 +34,9 @@ import { ParentService, SchoolService } from "./modules/people/people.service";
 import { ProfileService } from "./modules/profile/profile.service";
 import { SessionController } from "./modules/sessions/session.controller";
 import { SessionService } from "./modules/sessions/session.service";
+import { ReportController } from "./modules/reports/report.controller";
+import { ReportService } from "./modules/reports/report.service";
+import { TargetService } from "./modules/reports/target.service";
 
 export interface AppDeps {
   db: Db;
@@ -66,10 +69,12 @@ export class AppModule {
       AiDraftService,
       AdminConfigService,
       SessionService,
+      ReportService,
+      TargetService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },
