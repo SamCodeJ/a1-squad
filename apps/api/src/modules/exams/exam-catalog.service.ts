@@ -34,6 +34,19 @@ export class ExamCatalog {
     return (await all<EditionRow>(db, ExamCatalog.SELECT + " WHERE ed.active ORDER BY e.code, ed.year DESC")).map((r) => this.toEdition(r));
   }
 
+  /** Every exam's newest edition config, including inactive exams (used to validate content that targets them). */
+  async configsForValidation(db: Db = this.db): Promise<ExamConfig[]> {
+    const rows = await all<EditionRow>(db, ExamCatalog.SELECT + " ORDER BY e.code, ed.year DESC");
+    const seen = new Set<string>();
+    const latest: EditionRow[] = [];
+    for (const r of rows) {
+      if (seen.has(r.code)) continue;
+      seen.add(r.code);
+      latest.push(r);
+    }
+    return latest.map((r) => this.toEdition(r).config);
+  }
+
   async getActive(code: ExamId, db: Db = this.db): Promise<Edition> {
     const r = await one<EditionRow>(db, ExamCatalog.SELECT + " WHERE ed.active AND e.code = $1 ORDER BY ed.year DESC LIMIT 1", [code]);
     return r ? this.toEdition(r) : notFound("exam_not_available");

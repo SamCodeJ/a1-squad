@@ -7,7 +7,7 @@ export function fail(status: number, error: string, message?: string, extra?: Re
 }
 
 export const badRequest = (error: string, message?: string, extra?: Record<string, unknown>) => fail(400, error, message, extra);
-export const conflict = (error: string, message?: string) => fail(409, error, message);
+export const conflict = (error: string, message?: string, extra?: Record<string, unknown>) => fail(409, error, message, extra);
 export const notFound = (what = "not_found") => fail(404, what);
 export const forbidden = (message?: string) => fail(403, "forbidden", message);
 

@@ -17,3 +17,4 @@ export * from "./security";
 export * from "./sharecard";
 export * from "./messages";
 export * from "./clientPayload";
+export * from "./numeric";

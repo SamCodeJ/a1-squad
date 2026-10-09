@@ -23,6 +23,11 @@ import { AuthController } from "./modules/auth/auth.controller";
 import { AuthService } from "./modules/auth/auth.service";
 import { OtpService } from "./modules/auth/otp.service";
 import { ConsentService } from "./modules/consent/consent.service";
+import { AdminConfigService } from "./modules/content/admin-config.service";
+import { AiDraftService, LLM, LlmClient, NoLlm } from "./modules/content/ai-draft.service";
+import { ContentController } from "./modules/content/content.controller";
+import { ContentService } from "./modules/content/content.service";
+import { ImportService } from "./modules/content/import.service";
 import { ExamCatalog } from "./modules/exams/exam-catalog.service";
 import { ConsentController, ProfileController, SchoolController } from "./modules/people/people.controller";
 import { ParentService, SchoolService } from "./modules/people/people.service";
@@ -35,6 +40,7 @@ export interface AppDeps {
   sms?: SmsProvider;
   email?: EmailProvider;
   push?: PushProvider;
+  llm?: LlmClient;
   rateStore?: RateStore;
 }
 
@@ -53,10 +59,14 @@ export class AppModule {
       SchoolService,
       ProfileService,
       ExamCatalog,
+      ContentService,
+      ImportService,
+      AiDraftService,
+      AdminConfigService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },
@@ -64,6 +74,7 @@ export class AppModule {
         { provide: SMS, useValue: deps.sms ?? new FakeSms() },
         { provide: EMAIL, useValue: deps.email ?? new FakeEmail() },
         { provide: PUSH, useValue: deps.push ?? new FakePush() },
+        { provide: LLM, useValue: deps.llm ?? new NoLlm() },
         { provide: RATE_STORE, useValue: deps.rateStore ?? new RateStore() },
         { provide: APP_GUARD, useClass: AccessGuard },
         ...services,

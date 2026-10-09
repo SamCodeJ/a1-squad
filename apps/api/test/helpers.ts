@@ -2,10 +2,13 @@ import "reflect-metadata";
 import { PGlite } from "@electric-sql/pglite";
 import { Test } from "@nestjs/testing";
 import { INestApplication } from "@nestjs/common";
+import { NestExpressApplication } from "@nestjs/platform-express";
+import { configureApp } from "../src/bootstrap";
 import request from "supertest";
 import { join } from "node:path";
 import { AppModule } from "../src/app.module";
 import { RateStore } from "../src/common/auth";
+import { LlmClient } from "../src/modules/content/ai-draft.service";
 import { Clock, FakeEmail, FakePush, FakeSms, loadConfig } from "../src/common/platform";
 import { Db, fromPglite } from "../src/db/db";
 import { loadMigrations, migrate } from "../src/db/migrate";
@@ -44,7 +47,7 @@ export const TEST_ENV = {
   ACCESS_TOKEN_TTL_SECONDS: String(60 * 60 * 24 * 30), // tests move the clock; tokens use real time
 };
 
-export async function createTestEnv(opts: { seedData?: boolean } = {}): Promise<TestEnv> {
+export async function createTestEnv(opts: { seedData?: boolean; llm?: LlmClient } = {}): Promise<TestEnv> {
   const pg = new PGlite();
   await migrate(pg, loadMigrations(join(__dirname, "..", "migrations")));
   if (opts.seedData !== false) await seed(pg);
@@ -55,10 +58,10 @@ export async function createTestEnv(opts: { seedData?: boolean } = {}): Promise<
   const clock = new TestClock();
   const rates = new RateStore();
   const mod = await Test.createTestingModule({
-    imports: [AppModule.forRoot({ db, config: loadConfig(TEST_ENV), clock, sms, email, push, rateStore: rates })],
+    imports: [AppModule.forRoot({ db, config: loadConfig(TEST_ENV), clock, sms, email, push, llm: opts.llm, rateStore: rates })],
   }).compile();
-  const app = mod.createNestApplication();
-  app.getHttpAdapter().getInstance().set("trust proxy", true); // lets tests simulate different client IPs
+  const app = mod.createNestApplication<NestExpressApplication>({ bodyParser: false });
+  configureApp(app, { trustProxy: true }); // trust X-Forwarded-For so tests can simulate different client IPs
   await app.init();
   return {
     app,
