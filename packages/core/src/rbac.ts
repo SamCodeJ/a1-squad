@@ -31,6 +31,7 @@ export const PERMISSIONS = [
   "school:seats:assign",
   "school:reports:read",
   "school:classes:read_all",
+  "school:teachers:verify",
   // Content
   "content:question:write",
   "content:question:review",
@@ -64,6 +65,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "school:seats:assign",
     "school:reports:read",
     "school:classes:read_all",
+    "school:teachers:verify",
     "class:create",
     "class:progress:read",
     "class:supervised_mock:run",
@@ -79,6 +81,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "admin:plans:write",
     "admin:pricing:write",
     "admin:schools:manage",
+    "school:teachers:verify",
     "admin:users:support",
     "admin:moderation:act",
     "admin:vouchers:manage",
@@ -102,6 +105,7 @@ export function authorize(role: Role | undefined | null, permission: Permission)
 export const AUDITED_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   "school:licence:manage",
   "school:seats:assign",
+  "school:teachers:verify",
   "content:question:approve",
   "content:question:retire",
   "content:syllabus:write",

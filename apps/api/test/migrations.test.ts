@@ -37,7 +37,7 @@ describe("migration runner", () => {
   it("is idempotent and records checksums", async () => {
     expect(await migrate(db, loadMigrations(MIGRATIONS))).toEqual([]);
     const rows = (await q<{ name: string }>("SELECT name FROM schema_migrations")).rows;
-    expect(rows.map((r) => r.name)).toEqual(["001_foundations.sql"]);
+    expect(rows.map((r) => r.name)).toEqual(["001_foundations.sql", "002_auth_support.sql"]);
   });
 
   it("refuses a migration that was edited after being applied", async () => {
