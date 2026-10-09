@@ -1,0 +1,25 @@
+{
+  "name": "a1-squad",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A1 Squad - exam preparation platform for UTME, WASSCE, NECO and Post-UTME (Readefined Solutions)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b packages/theme packages/core apps/api"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

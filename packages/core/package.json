@@ -1,0 +1,11 @@
+{
+  "name": "@a1/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A1 Squad domain rules: exam config, scoring, prediction, entitlements, safety, RBAC, payments. Pure TypeScript, shared by API, apps and dashboards.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

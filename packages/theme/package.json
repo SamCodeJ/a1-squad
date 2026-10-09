@@ -1,0 +1,11 @@
+{
+  "name": "@a1/theme",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A1 Squad 'Royal Gold' design tokens - the single source of colour for Android, student web and dashboards.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b && node scripts/build-css.mjs"
+  }
+}
