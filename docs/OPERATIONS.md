@@ -96,3 +96,12 @@ Structured JSON logs without personal data, request IDs, error tracking (Sentry 
 - **Support questions to expect.** "My teacher cannot see my child's results": check the seat, the consent (`GET /me/school-sharing` as the student), that the licence is active and unexpired, and that the child is in that teacher's class. "No weekly report": the child's plan must include it, the parent must be linked, and the child must have the parent-reports consent.
 - **Weekly parent report job.** Runs inside the API every 15 minutes and only acts on Sunday 18:00-21:59 Lagos and Monday from 06:00 (catch-up). To resend a week, delete that week's `parent_reports` rows and run the job again. SMS goes through the SMS provider; check its delivery logs if a parent says nothing arrived.
 - **Real results uploads.** Schools upload CSV (`identifier,exam,year,subject,result`) at `POST /school/results`. Rows are stored in `real_results` for checking the predictor (milestone 9). Each upload is in the audit log with counts only.
+
+## 9. Rewards, groups and leaderboards (built in milestone 7)
+
+- **Before launch, enter the exam dates and the seasons.** The home-screen countdown reads `exam_dates` (`PUT /admin/exam-date` as a platform admin, audited) and the season board reads the `seasons` rows for the active edition. With neither entered the app says the date has not been announced and the season board answers `no_season`.
+- **Rank ladder.** Change names or thresholds with `PUT /admin/ranks` (the whole list at once; it is validated and audited). Students keep their XP; only the labels move.
+- **A student asks to be removed from boards.** They can do it themselves at `PUT /me/leaderboard-visibility`; support can set `student_profiles.show_on_leaderboards = false` for them. Their nickname leaves every board at once.
+- **Reports about nicknames or groups.** Groups have no chat, so the only user-visible text is the nickname and the group name. Rename or archive a group by setting `friend_groups.archived_at`; suspend the user for a nickname that breaks the rules.
+- **Group size.** `GROUP_MAX_SIZE` (default 50, at most 500) caps new friend groups. Existing groups keep their own limit.
+- **Badge or streak complaints.** Streaks are recomputed from submitted sessions, so a "lost" streak can be checked from `exam_sessions` (a day counts with at least 5 answered questions in a finished session). Badges are in `student_badges`; they are only ever added.

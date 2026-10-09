@@ -7,6 +7,7 @@ import { CLOCK, Clock } from "../../common/platform";
 import { badRequest, conflict, fail, forbidden, isUniqueViolation, notFound } from "../../common/errors";
 import { ReportService } from "../reports/report.service";
 import { SessionService } from "../sessions/session.service";
+import { pickQuestionSet } from "./question-set";
 import { SharingService } from "./sharing.service";
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -279,21 +280,7 @@ export class ClassService {
     if (input.dueAt.getTime() > now.getTime() + 90 * DAY) return badRequest("due_too_far", "Choose a due date within 90 days.");
     const subject = await one<{ code: string }>(this.db, "SELECT code FROM subjects WHERE code = $1", [input.subject]);
     if (!subject) return badRequest("subject_invalid", `${input.subject} is not a subject.`);
-    const pool = await all<{ question_id: string }>(
-      this.db,
-      `SELECT DISTINCT ON (v.question_id) v.question_id
-       FROM question_versions v JOIN question_exams qe ON qe.question_version_id = v.id
-       WHERE v.status = 'approved' AND qe.exam_id = $1 AND v.subject = $2 ${input.topicId ? "AND v.topic_id = $3" : ""}
-       ORDER BY v.question_id, v.version DESC`,
-      input.topicId ? [c.exam_id, input.subject, input.topicId] : [c.exam_id, input.subject],
-    );
-    if (pool.length < 5) return fail(409, "not_enough_questions", "There are not enough approved questions for that yet. Try a wider topic or another subject.", { available: pool.length });
-    // a random but fixed set, so the whole class answers the same questions
-    const chosen = pool
-      .map((r) => ({ id: r.question_id, k: randomBytes(4).readUInt32BE() }))
-      .sort((a, b) => a.k - b.k)
-      .slice(0, input.count)
-      .map((r) => r.id);
+    const chosen = await pickQuestionSet(this.db, { examId: c.exam_id, subject: input.subject, topicId: input.topicId, count: input.count });
     const row = await one<{ id: string }>(
       this.db,
       `INSERT INTO class_assignments (class_id, kind, title, subject, topic_id, question_ids, due_at, created_by)

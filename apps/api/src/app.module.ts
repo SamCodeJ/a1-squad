@@ -56,6 +56,11 @@ import { ParentDashboardController, ClassController, SchoolDashboardController, 
 import { ParentReportService } from "./modules/classes/parent-report.service";
 import { SchoolDashboardService } from "./modules/classes/school-dashboard.service";
 import { SharingService } from "./modules/classes/sharing.service";
+import { GamificationController, GroupController } from "./modules/gamification/gamification.controller";
+import { GamificationService } from "./modules/gamification/gamification.service";
+import { GroupService } from "./modules/gamification/group.service";
+import { LeaderboardService } from "./modules/gamification/leaderboard.service";
+import { QotdService } from "./modules/gamification/qotd.service";
 
 export interface AppDeps {
   db: Db;
@@ -113,10 +118,14 @@ export class AppModule {
       ClassService,
       SchoolDashboardService,
       ParentReportService,
+      GamificationService,
+      QotdService,
+      LeaderboardService,
+      GroupService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController, GamificationController, GroupController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },

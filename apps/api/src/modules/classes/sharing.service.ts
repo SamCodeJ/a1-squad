@@ -37,6 +37,17 @@ export class SharingService {
     return new Set(rows.map((r) => r.id));
   }
 
+  /** Every student of this school who currently shares results with it. Used for the licence-only school leaderboard. */
+  async allSharedAt(schoolId: string): Promise<string[]> {
+    const seated = await all<{ student_id: string }>(
+      this.db,
+      `SELECT ls.student_id FROM licence_seats ls JOIN school_licences l ON l.id = ls.licence_id
+       WHERE l.school_id = $1 AND l.status = 'active' AND l.period_end >= $2::date AND ls.released_at IS NULL`,
+      [schoolId, lagosDay(this.clock.now())],
+    );
+    return [...(await this.sharedWithSchool(schoolId, seated.map((s) => s.student_id)))];
+  }
+
   // ------------------------------------------------------------ consent to share with the school
 
   /** A valid, un-withdrawn consent this student's school may rely on right now, if there is one. */

@@ -27,3 +27,4 @@ export * from "./revenge";
 export * from "./dailyplan";
 export * from "./pricing";
 export * from "./planconfig";
+export * from "./gamification";

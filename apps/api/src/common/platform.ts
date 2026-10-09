@@ -66,6 +66,8 @@ export const configSchema = z.object({
   VOUCHER_PEPPER: z.string().min(16).optional(),
   PUBLIC_WEB_URL: z.string().default("http://localhost:3001"),
   MIN_SIGNUP_AGE: z.coerce.number().default(10),
+  /** Most students in one friend group (R1.8: configurable, 50 by default). */
+  GROUP_MAX_SIZE: z.coerce.number().int().min(2).max(500).default(50),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().default(60),
 });

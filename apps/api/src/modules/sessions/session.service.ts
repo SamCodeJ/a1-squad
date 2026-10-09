@@ -55,6 +55,8 @@ export interface StartInput {
   plan?: { id: string; item: number };
   /** Set only by the class assignment flow: the assignment this drill answers. */
   assignmentId?: string;
+  /** Set only by the friend-group challenge flow. */
+  friendChallengeId?: string;
 }
 
 export type Purpose = "practice" | "plan" | "revenge" | "mistakes" | "assignment";
@@ -326,9 +328,9 @@ export class SessionService {
 
         const s = await one<{ id: string }>(
           tx,
-          `INSERT INTO exam_sessions (student_id, exam_edition_id, kind, subjects, topic_id, seed, supervised, class_session_id, question_count, short, time_limit_seconds, started_at, deadline_at, last_seen_at, purpose, daily_plan_id, plan_item, assignment_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$12,$14,$15,$16,$17) RETURNING id`,
-          [student.id, edition.editionId, input.kind, used, input.topicId ?? null, seed, input.supervised ?? false, input.classSessionId ?? null, total, short, limit, now, deadline, purpose, input.plan?.id ?? null, input.plan?.item ?? null, input.assignmentId ?? null],
+          `INSERT INTO exam_sessions (student_id, exam_edition_id, kind, subjects, topic_id, seed, supervised, class_session_id, question_count, short, time_limit_seconds, started_at, deadline_at, last_seen_at, purpose, daily_plan_id, plan_item, assignment_id, friend_challenge_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$12,$14,$15,$16,$17,$18) RETURNING id`,
+          [student.id, edition.editionId, input.kind, used, input.topicId ?? null, seed, input.supervised ?? false, input.classSessionId ?? null, total, short, limit, now, deadline, purpose, input.plan?.id ?? null, input.plan?.item ?? null, input.assignmentId ?? null, input.friendChallengeId ?? null],
         );
 
         let position = 1;

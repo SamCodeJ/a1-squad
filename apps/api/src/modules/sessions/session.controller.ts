@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Pu
 import { z } from "zod";
 import { Authorize, AuthUser, CurrentUser, RateLimited } from "../../common/auth";
 import { parse } from "../../common/errors";
+import { GamificationService } from "../gamification/gamification.service";
 import { SessionService } from "./session.service";
 
 const uuid = new ParseUUIDPipe();
@@ -18,7 +19,10 @@ const answer = z.object({
 
 @Controller("sessions")
 export class SessionController {
-  constructor(@Inject(SessionService) private sessions: SessionService) {}
+  constructor(
+    @Inject(SessionService) private sessions: SessionService,
+    @Inject(GamificationService) private gamification: GamificationService,
+  ) {}
 
   @Authorize("practice:own")
   @Get("availability")
@@ -72,9 +76,17 @@ export class SessionController {
   @Authorize("practice:own")
   @Post(":id/submit")
   @HttpCode(200)
-  submit(@CurrentUser() u: AuthUser, @Param("id", uuid) id: string, @Body() body: unknown) {
+  async submit(@CurrentUser() u: AuthUser, @Param("id", uuid) id: string, @Body() body: unknown) {
     const b = parse(z.object({ answers: z.array(answer).max(200).optional() }), body ?? {});
-    return this.sessions.submit(u, id, b.answers);
+    const result = await this.sessions.submit(u, id, b.answers);
+    // badges are a bonus: a failure here must never lose or hide the student's result
+    let newBadges: { code: string; name: string }[] = [];
+    try {
+      newBadges = await this.gamification.evaluateBadges(u.id);
+    } catch {
+      newBadges = [];
+    }
+    return { ...result, newBadges };
   }
 
   @Authorize("practice:own")

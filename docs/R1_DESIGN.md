@@ -281,3 +281,30 @@ Defaults below are what I will build unless told otherwise.
 **Parents.** `GET /parent/children/:id/overview` (this week so far, shaped by the child's plan), `GET /parent/reports[/:id]`. The weekly report goes out Sunday 18:00-21:59 Lagos (with a Monday 06:00 catch-up, never in quiet hours) when the parent is linked, the child has the `parent_reports` consent, and the child's plan includes the weekly report (a parent can buy it). It is delivered in the app, by email if the parent has one and by SMS with a link; the child can always see what was sent (`GET /me/parent-reports`). The job runs every 15 minutes inside the API and is safe with several instances (one row per parent, child and week).
 
 **Not built here:** the teacher/school/parent web screens (they sit on this API), WhatsApp delivery (the SMS provider already takes a channel), and quiet-hours queuing for other notifications (milestone 9).
+
+
+## 9. Milestone 7 as built: rewards, groups and leaderboards
+
+**New tables** (migration `008_gamification.sql`): `rank_tiers` (the XP ladder, editable), `badges` (catalogue) and `student_badges`, `qotd` (one question per exam per Lagos day) and `qotd_answers`, `point_spends` (hints), `exam_dates` (home-screen countdown), `friend_groups`, `friend_group_members`, `friend_challenges`, `group_goals`. `classes` and `friend_groups` carry a `boards` list; `student_profiles.show_on_leaderboards` lets a student step off every board; `exam_sessions.friend_challenge_id` ties a drill to a friend challenge.
+
+**Principle kept:** nothing here feeds the predicted score. XP, ranks, streaks and badges are effort rewards; the prediction still reads only server-validated eligible mocks.
+
+**XP and ranks.** Existing XP rules, now with a configurable ladder (`GET /ranks`, admin `PUT /admin/ranks`, audited; first rank at 0 XP, strictly rising, unique names, at most 12). Rank uses lifetime XP, so spending points on hints never lowers it. `GET /me/xp` returns total, today, the daily cap, spendable points, rank and the next rank.
+
+**Streaks** are derived, never stored: replayed from days on which the student finished a drill, diagnostic or mock with at least 5 answered questions (Lagos days). One streak freeze is earned per 7-day streak, at most 2 held, and a freeze covers one missed day automatically. `GET /me/streak`.
+
+**Badges.** First diagnostic, drill and mock; 3, 7 and 30 day streaks; 100 first-try correct; 5 mistakes mastered; and Topic Master (at least 80% right over at least 20 first-attempt questions in one topic). They are evaluated when a session is submitted (the submit response carries `newBadges`; a failure there never loses the result) and can be listed at `GET /me/badges`.
+
+**Question of the day.** `GET /me/qotd?exam=` returns the same question for everyone that Lagos day (chosen once, not repeated for 120 days). `POST /me/qotd/answer` once per student awards XP and returns the share of students who got it right and the explanation shaped by the student's plan.
+
+**Hints.** `POST /sessions/:id/hint` in practice only (403 `not_allowed_in_mock` otherwise), costs 20 points, removes one wrong option, is idempotent per question, refused after answering (409) or with too few points (402).
+
+**Home.** `GET /me/home` pulls together rank, streak, exam countdown (the date is entered by an admin at `PUT /admin/exam-date`; until then the app says it has not been announced), the daily target from the student's minutes per day and today's question.
+
+**Groups.** Friend groups (`POST /groups`, `POST /groups/join`, `/groups/:id/invite|leave`, rename, remove member): at most `GROUP_MAX_SIZE` students (default 50) and at most 10 groups per student; ownership passes to the longest-standing member if the owner leaves. Class groups are the teacher's classes. `GET /me/groups` lists both. There is no chat or free-text anywhere in groups.
+
+**Boards.** `GET /groups/:class|friends/:id/leaderboard?measure=&period=`, `GET /leaderboards/national`, `GET /leaderboards/school`. Measures: most improved (newest eligible test against the one before it, percent points), consistency (active days) and questions correct (first attempts only). The first two show by default; questions correct is available once the group's admin switches it on (`PUT /groups/:type/:id/boards`). Periods are the Lagos week (Monday to Sunday), the calendar month, and the exam's season. Boards list nicknames and numbers only and rank at most the top 20 plus the viewer's own row; ties share a rank; zero and negative values are not ranked. Students who stepped off, and accounts that are not active, never appear. School boards need a licence: a student sees it only with a seat and agreement to share with the school, and staff see only students who share. A teacher or admin looking at a class sees only students who share results with the school; classmates see each other.
+
+**Goals and challenges.** A group admin (teacher or friend-group owner) sets a goal such as "1,000 questions this week" and everyone sees a progress bar (first-attempt questions answered in the date range; staff counts include only students who share). A friend-group owner sets a challenge: a fixed set of questions, a deadline within 30 days; members start it with `POST /me/challenges/:id/start` and a board ranks finished scores. Class challenges are teacher assignments of kind `challenge`, with a board at `GET /groups/class/:id/assignments/:aid/board`.
+
+**Known limits.** National boards read at most the top 500 rows per measure, so a student below that has no rank shown; milestone 10 adds caching and a load test. Most improved needs two eligible results. Season dates must be entered for the exam before a season board works. Exam dates are not seeded and need admin entry. The profanity list for nicknames is unchanged and still needs a person to review it.
