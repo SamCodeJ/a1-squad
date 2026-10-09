@@ -28,3 +28,4 @@ export * from "./dailyplan";
 export * from "./pricing";
 export * from "./planconfig";
 export * from "./gamification";
+export * from "./notifications";

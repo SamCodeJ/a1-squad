@@ -7,6 +7,7 @@ import { configureApp } from "./bootstrap";
 import { SessionService } from "./modules/sessions/session.service";
 import { ReferralService } from "./modules/sharing/referral.service";
 import { ParentReportService } from "./modules/classes/parent-report.service";
+import { NotificationService } from "./modules/notifications/notification.service";
 import { loadConfig } from "./common/platform";
 import { Db, fromPglite, fromPgPool } from "./db/db";
 import { loadMigrations, migrate } from "./db/migrate";
@@ -46,6 +47,9 @@ async function bootstrap() {
   // referral rewards for friends whose parent confirmed their account after the diagnostic; safe with several instances
   const referrals = app.get(ReferralService);
   setInterval(() => void referrals.runDue().catch((e) => console.error("referral sweep failed", e)), 30 * 60_000).unref();
+  // reminders, streak warnings, comebacks, due work, challenge results, exam countdowns: de-duplicated and claimed per message, so several instances are safe
+  const notifications = app.get(NotificationService);
+  setInterval(() => void notifications.runDue().catch((e) => console.error("notification run failed", e)), 5 * 60_000).unref();
   // eslint-disable-next-line no-console
   console.log(`A1 Squad API listening on :${config.PORT} (${config.APP_ENV})`);
 }

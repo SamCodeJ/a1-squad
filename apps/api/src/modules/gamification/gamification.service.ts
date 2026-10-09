@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import {
@@ -36,6 +37,7 @@ export class GamificationService {
     @Inject(AuditService) private audit: AuditService,
     @Inject(XpService) private xp: XpService,
     @Inject(ExamCatalog) private catalog: ExamCatalog,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   // ------------------------------------------------------------ ranks and XP
@@ -159,6 +161,7 @@ export class GamificationService {
       );
       if (r.rows.length) fresh.push({ code: w.code, name: w.label });
     }
+    for (const f of fresh) if (/^streak_\d+$/.test(f.code)) await this.analytics.track("streak_milestone", studentId, { days: Number(f.code.slice(7)) });
     return fresh;
   }
 
@@ -260,13 +263,17 @@ export class GamificationService {
   }
 
   /** Exam day for the home-screen countdown. Entered by an admin once the exam body announces it. */
-  async setExamDate(actor: AuthUser, exam: ExamId, date: string | null, note: string | undefined, ip?: string) {
+  async setExamDate(actor: AuthUser, exam: ExamId, date: string | null, note: string | undefined, ip?: string, resultsReleasedOn?: string | null) {
     const edition = await this.catalog.getActive(exam);
     return this.db.tx(async (tx) => {
       const before = await one<{ exam_date: Date | string; note: string | null }>(tx, "SELECT exam_date, note FROM exam_dates WHERE exam_edition_id = $1", [edition.editionId]);
       if (date === null) await tx.query("DELETE FROM exam_dates WHERE exam_edition_id = $1", [edition.editionId]);
-      else await tx.query("INSERT INTO exam_dates (exam_edition_id, exam_date, note) VALUES ($1,$2,$3) ON CONFLICT (exam_edition_id) DO UPDATE SET exam_date = EXCLUDED.exam_date, note = EXCLUDED.note", [edition.editionId, date, note ?? null]);
-      await this.audit.record(actor, "admin:exams:configure", { type: "exam_date", id: edition.editionId }, { before: before ? { date: dayString(before.exam_date), note: before.note } : null, after: { date, note: note ?? null } }, ip, tx);
+      else {
+        await tx.query("INSERT INTO exam_dates (exam_edition_id, exam_date, note) VALUES ($1,$2,$3) ON CONFLICT (exam_edition_id) DO UPDATE SET exam_date = EXCLUDED.exam_date, note = EXCLUDED.note", [edition.editionId, date, note ?? null]);
+        // when the exam body publishes results, students may send theirs (R1.12); left alone unless the admin sends it
+        if (resultsReleasedOn !== undefined) await tx.query("UPDATE exam_dates SET results_released_on = $2 WHERE exam_edition_id = $1", [edition.editionId, resultsReleasedOn]);
+      }
+      await this.audit.record(actor, "admin:exams:configure", { type: "exam_date", id: edition.editionId }, { before: before ? { date: dayString(before.exam_date), note: before.note } : null, after: { date, note: note ?? null, resultsReleasedOn: resultsReleasedOn ?? undefined } }, ip, tx);
       return { exam, date };
     });
   }

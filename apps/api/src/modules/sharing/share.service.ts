@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import { SHARE_CARD_SIZES, ShareCard, ShareCardError, ShareCardKind, ShareField, ShareFacts, ShareTarget, buildShareCard } from "@a1/core";
 import { DB, Db, all, one } from "../../db/db";
@@ -26,6 +27,7 @@ export class ShareService {
     @Inject(CLOCK) private clock: Clock,
     @Inject(GamificationService) private gamification: GamificationService,
     @Inject(ChallengeService) private challenges: ChallengeService,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   private async sessionScore(studentId: string, sessionId: string) {
@@ -106,6 +108,7 @@ export class ShareService {
     }
     const stored: StoredCard = { card, challengeToken };
     const row = await one<{ id: string }>(this.db, "INSERT INTO share_cards (student_id, kind, payload, created_at) VALUES ($1,$2,$3::jsonb,$4) RETURNING id", [student.id, input.kind, JSON.stringify(stored), this.clock.now()]);
+    await this.analytics.track("share_card_created", student.id, { kind: input.kind, withChallenge: !!challengeToken });
     return {
       id: row!.id,
       card,

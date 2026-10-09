@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import {
@@ -115,6 +116,7 @@ export class BillingService {
     @Inject(BillingSettingsService) private settings: BillingSettingsService,
     @Inject(PassService) private passes: PassService,
     @Inject(EntitlementService) private ent: EntitlementService,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   // ------------------------------------------------------------ what is for sale
@@ -392,8 +394,20 @@ export class BillingService {
       const outcome = await this.fulfil(p, tx);
       return { outcome, fulfilled: outcome === "granted" ? p : null };
     });
-    if (result.fulfilled) await this.sendReceiptEmail(result.fulfilled.reference).catch(() => undefined);
+    if (result.fulfilled) {
+      await this.trackPurchase(result.fulfilled);
+      await this.sendReceiptEmail(result.fulfilled.reference).catch(() => undefined);
+    }
     return result.outcome;
+  }
+
+  /** A paid pass is a "purchase"; one bought by a student who had already paid for that exam before is also a "renewal". */
+  private async trackPurchase(p: PaymentRow) {
+    if (p.purpose !== "pass" || !p.student_id) return;
+    const earlier = await one(this.db, "SELECT 1 FROM payments WHERE student_id = $1 AND exam_id = $2 AND id <> $3 AND status IN ('success','partially_refunded','refunded') AND paid_at IS NOT NULL LIMIT 1", [p.student_id, p.exam_id, p.id]);
+    const props = { plan: p.plan, amountKobo: Number(p.amount_kobo) };
+    await this.analytics.track("purchase", p.student_id, props);
+    if (earlier) await this.analytics.track("renewal", p.student_id, props);
   }
 
   /** Money has arrived and matched. Give the student what they paid for (or mark the invoice paid). */

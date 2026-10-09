@@ -65,6 +65,13 @@ import { ChallengeService } from "./modules/sharing/challenge.service";
 import { ReferralService } from "./modules/sharing/referral.service";
 import { ShareService } from "./modules/sharing/share.service";
 import { PublicSharingController, SharingController } from "./modules/sharing/sharing.controller";
+import { AnalyticsController, KpiController } from "./modules/analytics/analytics.controller";
+import { AnalyticsService } from "./modules/analytics/analytics.service";
+import { KpiService } from "./modules/analytics/kpi.service";
+import { NotificationController } from "./modules/notifications/notification.controller";
+import { NotificationService } from "./modules/notifications/notification.service";
+import { ResultController } from "./modules/results/result.controller";
+import { ResultService } from "./modules/results/result.service";
 
 export interface AppDeps {
   db: Db;
@@ -129,10 +136,14 @@ export class AppModule {
       ChallengeService,
       ShareService,
       ReferralService,
+      AnalyticsService,
+      KpiService,
+      NotificationService,
+      ResultService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController, GamificationController, GroupController, SharingController, PublicSharingController],
+      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController, GamificationController, GroupController, SharingController, PublicSharingController, AnalyticsController, KpiController, NotificationController, ResultController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },

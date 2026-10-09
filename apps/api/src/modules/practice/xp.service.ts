@@ -15,7 +15,9 @@ export class XpService {
   async award(tx: Db, studentId: string, ev: EffortEvent, ref: { type: string; id: string }, at: Date): Promise<number> {
     const day = lagosDay(at);
     const earned = Number((await one<{ n: string }>(tx, "SELECT coalesce(sum(delta),0)::text AS n FROM xp_ledger WHERE student_id = $1 AND lagos_day = $2", [studentId, day]))!.n);
-    const { awarded } = awardXp(ev, earned);
+    // the comeback reward doubles what is earned, but never past the daily cap
+    const boost = await one<{ m: number }>(tx, "SELECT max(multiplier) AS m FROM xp_boosts WHERE student_id = $1 AND valid_from <= $2 AND valid_until > $2", [studentId, at]);
+    const { awarded } = awardXp(ev, earned, boost?.m ?? 1);
     if (awarded <= 0) return 0;
     const r = await tx.query("INSERT INTO xp_ledger (student_id, delta, reason, ref_type, ref_id, lagos_day, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id", [studentId, awarded, ev.kind, ref.type, ref.id, day, at]);
     return r.rows.length ? awarded : 0;

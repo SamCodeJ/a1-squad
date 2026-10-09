@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import { DailyPlanItem, ExamId, PlanTopic, ReviewItem, buildDailyPlan, drillQuota, lagosDay, lagosDayStart, addLagosDays, weakTopics } from "@a1/core";
 import { DB, Db, all, one } from "../../db/db";
@@ -21,6 +22,7 @@ export class PracticeService {
     @Inject(ExamCatalog) private catalog: ExamCatalog,
     @Inject(EntitlementService) private ent: EntitlementService,
     @Inject(SessionService) private sessions: SessionService,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   // ------------------------------------------------------------ daily plan
@@ -247,6 +249,7 @@ export class PracticeService {
         "INSERT INTO question_reports (question_id, reporter_id, reason, category, detail, session_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",
         [questionId, student.id, reason.slice(0, 1100), input.category, input.detail?.trim() || null, seen.session_id],
       );
+      await this.analytics.track("report_error", student.id, { category: input.category });
       return { ok: true, id: r.rows[0]!.id, alreadyReported: false };
     } catch (e) {
       if (isUniqueViolation(e)) return { ok: true, alreadyReported: true };

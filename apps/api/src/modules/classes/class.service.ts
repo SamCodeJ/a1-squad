@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import { ExamId } from "@a1/core";
 import { randomBytes } from "node:crypto";
@@ -40,6 +41,7 @@ export class ClassService {
     @Inject(SharingService) private sharing: SharingService,
     @Inject(ReportService) private reports: ReportService,
     @Inject(SessionService) private sessions: SessionService,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   // ------------------------------------------------------------ access
@@ -138,7 +140,7 @@ export class ClassService {
   async join(student: AuthUser, rawCode: string) {
     if (student.status !== "active") return forbidden("Ask a parent or guardian to confirm your account before you join a class.");
     const now = this.clock.now();
-    return this.db.tx(async (tx) => {
+    const out = await this.db.tx(async (tx) => {
       const inv = await one<{ id: string; target_id: string; max_uses: number | null; uses: number; expires_at: Date | null }>(
         tx,
         "SELECT id, target_id, max_uses, uses, expires_at FROM invite_codes WHERE code = $1 AND kind = 'class_join' FOR UPDATE",
@@ -162,6 +164,8 @@ export class ClassService {
       if (profile && !profile.school_id) await tx.query("UPDATE student_profiles SET school_id = $2, joined_via = CASE WHEN joined_via = 'direct' THEN 'school' ELSE joined_via END WHERE user_id = $1", [student.id, c.school_id]);
       return { classId: c.id, name: c.name, school: c.school_name, alreadyMember: false };
     });
+    if (!out.alreadyMember) await this.analytics.track("group_joined", student.id, { kind: "class" });
+    return out;
   }
 
   async myClasses(student: AuthUser) {

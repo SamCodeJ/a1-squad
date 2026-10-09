@@ -99,8 +99,8 @@ export class GamificationController {
   @Authorize("admin:exams:configure")
   @Put("admin/exam-date")
   examDate(@CurrentUser() u: AuthUser, @Body() body: unknown, @Req() req: { ip?: string }) {
-    const b = parse(z.object({ exam, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), note: z.string().trim().max(200).optional() }), body);
-    return this.g.setExamDate(u, b.exam, b.date, b.note, ip(req));
+    const b = parse(z.object({ exam, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), note: z.string().trim().max(200).optional(), resultsReleasedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }), body);
+    return this.g.setExamDate(u, b.exam, b.date, b.note, ip(req), b.resultsReleasedOn);
   }
 }
 

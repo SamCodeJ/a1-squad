@@ -52,8 +52,11 @@ export function xpFor(ev: EffortEvent): number {
   }
 }
 
-export function awardXp(ev: EffortEvent, earnedTodayLagos: number): { awarded: number; capped: boolean } {
-  const raw = xpFor(ev);
+/** The comeback reward: XP doubles for a short while after a student returns. The daily cap still applies. */
+export const COMEBACK_XP_MULTIPLIER = 2;
+
+export function awardXp(ev: EffortEvent, earnedTodayLagos: number, multiplier = 1): { awarded: number; capped: boolean } {
+  const raw = xpFor(ev) * Math.max(1, multiplier);
   const room = Math.max(0, DAILY_XP_CAP - earnedTodayLagos);
   const awarded = Math.min(raw, room);
   return { awarded, capped: awarded < raw };

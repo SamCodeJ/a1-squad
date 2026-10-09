@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { DEFAULT_BLOCKLIST, OtpPurpose, Role, ageOn, hashPassword, isMinor, validateNickname, validatePassword, verifyPassword, ADULT_AGE } from "@a1/core";
@@ -47,6 +48,7 @@ export class AuthService {
     @Inject(TokenService) private tokens: TokenService,
     @Inject(UserLoader) private loader: UserLoader,
     @Inject(RATE_STORE) private rates: RateStore,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   // ------------------------------------------------------------ helpers
@@ -157,11 +159,11 @@ export class AuthService {
 
     const minor = isMinor(dob, this.clock.now());
     const policyIds = await this.currentPolicyIds(this.db);
+    let referredBy: string | null = null;
     const userId = await this.db.tx(async (tx) => {
       const id = await this.createUser(tx, { ...creds, nickname: input.nickname, realName: input.realName, dob, status: minor ? "pending_consent" : "active" });
       await tx.query("INSERT INTO user_roles (user_id, role, verified_at) VALUES ($1,'student',now())", [id]);
 
-      let referredBy: string | null = null;
       if (input.referralCode) {
         const ref = await one<{ user_id: string }>(tx, "SELECT user_id FROM student_profiles WHERE referral_code = $1", [input.referralCode.trim().toUpperCase()]);
         referredBy = ref?.user_id ?? null; // an unknown code is ignored, never an error
@@ -190,6 +192,9 @@ export class AuthService {
       return id;
     });
     const session = await this.tokens.issue(userId, input.device);
+    await this.analytics.track("sign_up", userId, { minor, via: referredBy ? "referral" : "direct" });
+    if (!minor) await this.analytics.track("consent", userId, { purpose: "account_processing", by: "self" });
+    if (referredBy) await this.analytics.track("referral_sign_up", userId, { referrerId: referredBy });
     return { session, user: { id: userId, nickname: input.nickname.trim(), status: minor ? "pending_consent" : "active", consentRequired: minor } };
   }
 

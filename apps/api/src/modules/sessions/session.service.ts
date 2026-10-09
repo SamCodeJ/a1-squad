@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   AnswerKeyItem,
@@ -132,6 +133,7 @@ export class SessionService {
     @Inject(EntitlementService) private ent: EntitlementService,
     @Inject(PracticeLedger) private ledger: PracticeLedger,
     @Inject(XpService) private xp: XpService,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   // ------------------------------------------------------------ availability
@@ -561,14 +563,23 @@ export class SessionService {
         if ((e as { status?: number }).status !== 409) throw e;
       });
     }
+    let finished = false;
     await this.db.tx(async (tx) => {
       const s = await this.loadOwned(tx, student, id, true);
       if (s.status !== "in_progress") return;
       // receipt time is the SERVER clock; a paused session is treated as resumed now
       const effective = s.paused_at ? { ...s, deadline_at: new Date(s.deadline_at!.getTime() + (now.getTime() - s.paused_at.getTime())) } : s;
       await this.finalise(tx, effective, now, false);
+      finished = true;
     });
+    if (finished) await this.trackFinished(sessionBefore.kind, student.id, false);
     return this.result(student, id);
+  }
+
+  /** Recorded after the transaction has committed, so a failure to record can never undo a submission. */
+  private async trackFinished(kind: string, studentId: string, auto: boolean) {
+    const event = kind === "diagnostic" ? "diagnostic_completed" : kind === "full_mock" ? "mock_completed" : "drill_completed";
+    await this.analytics.track(event, studentId, { auto });
   }
 
   /** Sessions the device never submitted are scored from what was autosaved, as of the deadline. */
@@ -735,12 +746,15 @@ export class SessionService {
     );
     let finalised = 0;
     for (const d of due) {
+      let kind: string | null = null;
       await this.db.tx(async (tx) => {
         const s = await one<SessionRow>(tx, "SELECT * FROM exam_sessions WHERE id = $1 FOR UPDATE", [d.id]);
         if (!s || s.status !== "in_progress" || !this.isExpired(s, now)) return;
         await this.finalise(tx, s, s.deadline_at!, true);
         finalised++;
+        kind = s.kind;
       });
+      if (kind) await this.trackFinished(kind, d.student_id, true);
     }
     const cutoff = new Date(now.getTime() - DAY_MS);
     const idle = await this.db.query(

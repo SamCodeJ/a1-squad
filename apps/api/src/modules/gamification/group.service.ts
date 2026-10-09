@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import { DEFAULT_BOARDS, ExamId, LEADERBOARD_MEASURES, LeaderboardMeasure, LeaderboardPeriod, goalProgress, lagosDay } from "@a1/core";
 import { randomBytes } from "node:crypto";
@@ -45,6 +46,7 @@ export class GroupService {
     @Inject(SharingService) private sharing: SharingService,
     @Inject(LeaderboardService) private boards: LeaderboardService,
     @Inject(SessionService) private sessions: SessionService,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   private requireActive(student: AuthUser) {
@@ -96,7 +98,7 @@ export class GroupService {
   async join(student: AuthUser, rawCode: string) {
     this.requireActive(student);
     const now = this.clock.now();
-    return this.db.tx(async (tx) => {
+    const out = await this.db.tx(async (tx) => {
       const inv = await one<{ id: string; target_id: string; expires_at: Date | null }>(tx, "SELECT id, target_id, expires_at FROM invite_codes WHERE code = $1 AND kind = 'friend_group' FOR UPDATE", [rawCode.trim().toUpperCase()]);
       if (!inv || (inv.expires_at && inv.expires_at <= now)) return badRequest("code_invalid", "That group code is not valid any more. Ask your friend for a new one.");
       const g = await one<{ id: string; name: string; max_size: number; exam_code: string }>(
@@ -115,6 +117,8 @@ export class GroupService {
       else await tx.query("INSERT INTO friend_group_members (group_id, student_id, joined_at) VALUES ($1,$2,$3)", [g.id, student.id, now]);
       return { id: g.id, name: g.name, alreadyMember: false };
     });
+    if (!out.alreadyMember) await this.analytics.track("group_joined", student.id, { kind: "friends" });
+    return out;
   }
 
   async leave(student: AuthUser, groupId: string) {

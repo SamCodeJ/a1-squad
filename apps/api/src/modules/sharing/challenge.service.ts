@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import { ExamId, optionOrder, questionOrder, shortExplanation } from "@a1/core";
 import { createHash, randomBytes } from "node:crypto";
@@ -52,6 +53,7 @@ export class ChallengeService {
     @Inject(CLOCK) private clock: Clock,
     @Inject(CONFIG) private cfg: AppConfig,
     @Inject(ExamCatalog) private catalog: ExamCatalog,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   url(token: string) {
@@ -162,6 +164,7 @@ export class ChallengeService {
   async preview(token: string) {
     const c = await this.live(token);
     const plays = await one<{ n: string }>(this.db, "SELECT count(*)::text AS n FROM challenge_plays WHERE challenge_id = $1 AND completed_at IS NOT NULL", [c.id]);
+    await this.analytics.track("challenge_link_opened", null, { challengeId: c.id });
     return {
       title: c.title,
       exam: c.exam_code,
@@ -256,6 +259,8 @@ export class ChallengeService {
     const percent = Math.round((correct / total) * 1000) / 10;
     const done = await this.db.query("UPDATE challenge_plays SET completed_at = $2, correct = $3, total = $4, percent = $5 WHERE id = $1 AND completed_at IS NULL RETURNING 1 AS x", [play.id, now, correct, total, percent]);
     if (done.rows.length === 0) return conflict("already_submitted", "You have already handed this in.");
+    // a guest has no account and no personal data is attached: just that a stranger finished a challenge
+    await this.analytics.track("challenge_completed_by_non_user", null, { challengeId: c.id, percent });
     return {
       correct,
       total,
@@ -273,7 +278,7 @@ export class ChallengeService {
     if (!play.completed_at) return conflict("play_not_finished", "Finish the challenge first.");
     if (play.user_id && play.user_id !== student.id) return conflict("already_claimed", "That result belongs to someone else.");
     const now = this.clock.now();
-    return this.db.tx(async (tx) => {
+    const out = await this.db.tx(async (tx) => {
       if (!play.user_id) await tx.query("UPDATE challenge_plays SET user_id = $2, claimed_at = $3 WHERE id = $1 AND user_id IS NULL", [play.id, student.id, now]);
       let attributed = false;
       if (student.id !== c.creator_id) {
@@ -289,5 +294,7 @@ export class ChallengeService {
       const percent = Number(play.percent ?? 0);
       return { claimed: true, attributed, correct: play.correct, total: play.total, percent, ...this.compare(c, percent) };
     });
+    if (out.attributed) await this.analytics.track("referral_sign_up", student.id, { via: "challenge" });
+    return out;
   }
 }

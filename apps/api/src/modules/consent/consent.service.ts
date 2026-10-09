@@ -1,3 +1,4 @@
+import { AnalyticsService } from "../analytics/analytics.service";
 import { Inject, Injectable } from "@nestjs/common";
 import { randomBytes, randomUUID } from "node:crypto";
 import { isMinor } from "@a1/core";
@@ -33,6 +34,7 @@ export class ConsentService {
     @Inject(OtpService) private otp: OtpService,
     @Inject(AuthService) private auth: AuthService,
     @Inject(TokenService) private tokens: TokenService,
+    @Inject(AnalyticsService) private analytics: AnalyticsService,
   ) {}
 
   private message(studentNick: string, requestId: string) {
@@ -143,6 +145,7 @@ export class ConsentService {
       await tx.query("UPDATE consent_requests SET status = 'confirmed', confirmed_at = now(), consent_id = $2 WHERE id = $1", [r.id, consent!.id]);
       return parent.id;
     });
+    await this.analytics.track("consent", student.id, { purpose: "account_processing", by: "parent", parentReports: opts.allowParentReports });
     return { parentSession: await this.tokens.issue(parentId), studentLinked: true };
   }
 
@@ -178,6 +181,7 @@ export class ConsentService {
       }
       await tx.query("UPDATE users SET status = 'active', updated_at = now() WHERE id = $1 AND status = 'pending_consent'", [studentId]);
     });
+    await this.analytics.track("consent", studentId, { purpose: "account_processing", by: "parent", parentReports: allowParentReports });
     return { ok: true };
   }
 

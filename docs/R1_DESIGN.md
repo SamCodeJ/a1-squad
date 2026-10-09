@@ -321,3 +321,24 @@ Defaults below are what I will build unless told otherwise.
 **Referrals.** Sign-up with a code creates a `referrals` row (`signed_up`). The inviter earns `REFERRAL_REWARD_DAYS` (3) free premium days (a weekly-pass entitlement with `source = referral`) when the friend: has a confirmed account (a child waits for a parent), has a verified phone, and has finished a server-validated diagnostic of at least 5 answers. At most `REFERRAL_MONTHLY_CAP` (5) rewards per Lagos month; beyond that the referral is closed as `rejected` with flag `monthly_cap` (it is not carried over). Other flags: `no_verified_phone`, `referrer_inactive`, `referred_deleted`, `expired` (pending for 90 days). The reward is checked when a session is submitted and by a 30-minute sweep (which also catches a child confirmed later). `GET /me/referrals` shows code, link, caps, days earned and friends by nickname (a withheld reward shows only as "not rewarded"). `GET /r/:code` is the public landing data (inviter nickname only; an unknown code answers `valid: false`, never an error). `ReferralService.kpi()` reports referral sign-ups per existing student for the KPI dashboard in milestone 9.
 
 **Not built:** the referred friend gets no bonus of their own; no QR code on the card; the share sheet itself is the app's job.
+
+## 11. Milestone 9 as built: notifications, analytics, KPI dashboard and real results
+
+**Migration `010_notifications_analytics_results.sql`.** `analytics_events`; `push_devices`, `notification_prefs`, `notifications` (unique `(user_id, dedupe_key)`); `xp_boosts`; `exam_dates.results_released_on`; `result_submissions` (one live submission per student, exam and year), `result_slips`; `real_results.submission_id`; an index on `attempts (student_id, created_at)`. Every table with a student's data cascades on account deletion.
+
+**Notifications (R1.15).** `core/notifications.ts` holds the rules as pure functions (quiet hours, daily promo limit, countdown milestones, reminder window, the delivery gate `mayDeliver`). `NotificationService` makes messages in scans (reminder, streak at risk, comeback, due work, challenge results, countdown), de-duplicates them with a key, and delivers them through one gate. A message is claimed (`queued` to `sent`) before it is sent, so two overlapping runs cannot double-send. The in-app inbox always works; push goes to registered devices; SMS or WhatsApp is opt-in and carries service messages only. Comeback grants `xp_boosts` (double XP for 7 days); `XpService.award` reads it and the daily cap still applies. Endpoints: `GET/PUT /me/notification-settings`, `POST /me/devices`, `DELETE /me/devices/:token`, `GET /me/notifications`, `POST /me/notifications/:id/read`.
+
+**Analytics (R1.14).** `AnalyticsService.track` is best-effort (a failure is logged, never raised), whitelists the 17 event names and drops property keys that could hold personal data. It is called after the transaction commits at: sign-up, consent (adult at sign-up, parent confirmation), diagnostic/drill/mock completed (including server auto-submit), purchase and renewal (after the webhook transaction, once per payment), share card created, challenge link opened and finished by a guest (no user attached), referral sign-up (code and challenge), group or class joined, streak milestone badges, question error reported, result submitted. The app may report only `paywall_viewed` and `trial_started`.
+
+**KPI dashboard.** `KpiService` computes each figure for a window from the source tables (sessions, payments, invoices, licences, seats, referrals), per Lagos week or per season, optionally for one exam. The funnel counts, of the students who signed up in the period, how many ever reached each step.
+
+**Real results (R1.12).** `ResultService`: status per exam, consent (adult self-consent, parent consent for children, withdrawal), submission with a base64 slip (magic-byte check, 3 MB cap, own JSON limit on `/me/real-results`, rate limited), admin queue, audited slip view, verify/reject, accuracy check. The predicted range stored is the last prediction made before the end of the exam day. A verified result writes `real_results`, grants the same pass days to everyone, and deletes the slip.
+
+**Decisions to confirm**
+
+- Reward: 7 days of weekly-pass access for the exam (`RESULT_REWARD_DAYS`). Free premium days was one of the two options in the brief; early access can be added later.
+- The slip picture is deleted once the decision is made. If you need to keep it for disputes, say for how long, and tell students.
+- Promotions are never sent by SMS or WhatsApp.
+- No trial exists in Release 1; `trial_started` is accepted but will stay at zero.
+- Scheduler timing (reminder grace of 3 hours, streak warning from 18:00, comeback after 3 days, give up after 30) are constants in `core/notifications.ts`.
+- Push delivery to real phones needs the production push provider and the Android app; only the fake exists.
