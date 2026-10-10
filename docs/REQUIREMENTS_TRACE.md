@@ -8,7 +8,7 @@ Legend: **Done** = implemented and tested. **Built later** = belongs to an app o
 
 | Requirement | Status | Where / Test |
 |-------------|--------|--------------|
-| Core loop (diagnostic, report, drills, repeat mock, school/teacher/parent views) | Built later (R1 milestones 2-6) | `R1_DESIGN.md` |
+| Core loop (diagnostic, report, drills, repeat mock, school/teacher/parent views) | Done (API + student app + dashboards) | Student: `apps/student`. Dashboards: `apps/dashboard`. API: M1–M10 |
 | 7 roles (student, parent, teacher, school admin, content reviewer, platform admin, reseller) | Done | `core/rbac.ts`, `user_roles` table. Test: `rbac-payments-content.test.ts`, `migrations.test.ts` |
 
 ## 3. Product principles
@@ -45,7 +45,7 @@ Legend: **Done** = implemented and tested. **Built later** = belongs to an app o
 | [CONFIRM] JAMB and WAEC paper structure | Needs a person | `assertLaunchReady` and the `edition_live_requires_confirmed` DB constraint block going live until confirmed |
 | Question fields (exams, subject, topic, prerequisites, difficulty 1-5, source type + year, stem, 4 or 5 options, correct, solution, per-wrong-option explanation, status, reviewer, version history) | Done | `core/content.ts`, `question_versions`. Test: `rbac-payments-content.test.ts`, `migrations.test.ts` |
 | Status workflow draft / in review / approved / retired; reviewer different from author | Done | Core workflow plus DB constraints and immutability trigger |
-| LaTeX for maths/physics/chemistry rendered with KaTeX | Validation done; rendering built later | `latexProblems` rejects unbalanced LaTeX before it can break a mock; KaTeX rendering is in the client apps |
+| LaTeX for maths/physics/chemistry rendered with KaTeX | Done | `mathtext.ts` splits `$...$`; student `MathText` + dashboard `MathPreview` render with KaTeX. Test: `mathtext.test.ts` |
 | Images supported and compressed | Schema done; pipeline built later | `media_assets`, `question_version_media` |
 | Topic map versioned per exam year, managed in CMS | Schema + seed done; editor built later | `syllabus_versions`, `topics`, `topic_prerequisites` |
 
@@ -53,28 +53,28 @@ Legend: **Done** = implemented and tested. **Built later** = belongs to an app o
 
 | Requirement | Status | Where / Test |
 |-------------|--------|--------------|
-| Mobile-first, low-end Android, app under 30 MB | Built later; budget is a launch gate | `FOUNDATION.md` section 1 (React Native/Expo, measure every release) |
+| Mobile-first, low-end Android, app under 30 MB | App built; size is a launch gate | `apps/student`, `docs/STUDENT_APP.md`. Measure every store build. |
 | 20-question drill under 1 MB | Done for payload | Test: `privacy-brand.test.ts` (about tens of KB gzipped) |
-| Mock survives connection drops (autosave, resume, server sync) | Built later (milestone 2) | Idempotent sequence design in `R1_DESIGN.md`; `SUBMIT_GRACE_SECONDS` in `scoring.ts` |
+| Mock survives connection drops (autosave, resume, server sync) | Done | `packages/client` `AnswerQueue`; player in `apps/student/src/test/Player.tsx`. Test: `packages/client/test/client.test.ts` |
 | Seasonal peaks, horizontal scaling | Design done; load test is milestone 10 | `OPERATIONS.md` section 3 |
 | OWASP Top 10, rate limiting, secure password and OTP, RBAC on every endpoint, audit log, encrypted backups, secrets never in code | Controls done; backups need a person | `core/security.ts`, `rbac.ts`, `audit_log` (append-only), `.env.example`. Test: `security.test.ts`, `repo-hygiene.test.ts`, `migrations.test.ts`. **Needs a person:** enable encrypted backups ([OPERATIONS.md](OPERATIONS.md) section 4) |
 | Accessibility: readable fonts, contrast, Android font scaling | Done at token level | `theme/typography.ts`. Test: `semantic-typography.test.ts` |
 | Prices in naira (kobo integers), Africa/Lagos time | Done | `core/locale.ts`, `payments.ts`. Test: `exams-scoring.test.ts`, `rbac-payments-content.test.ts` |
 | Automated tests for scoring, prediction, entitlements, payments, permissions | Done | See test list above (all in `npm test`) |
 | Seed data | Done | `apps/api/src/db/seed.ts`. Test: `seed.test.ts` |
-| Staging environment | Config done; hosting needs a person | `docker-compose.yml`, `.env.example`, `.github/workflows/ci.yml`; deploy per `OPERATIONS.md` section 1 |
+| Staging environment | Config done; hosting needs a person | `docker-compose.yml` (optional `--profile apps`), Dockerfiles, `.env.example`, `.github/workflows/ci.yml` + Dependabot; deploy per `OPERATIONS.md` section 1 |
 
 ## 7. Technology stack
 
 | Requirement | Status |
 |-------------|--------|
-| NestJS + PostgreSQL + Redis + queues | PostgreSQL schema, migration runner and seed done; NestJS app, Redis and queues are the next milestone |
+| NestJS + PostgreSQL + Redis + queues | Done | NestJS API, Postgres (PGlite locally), Redis in compose (rate limits are in-process today; Redis is ready for staging) |
 | React Native or Flutter (justified); web app | Decision recorded: React Native (Expo) with web export. See `FOUNDATION.md` |
-| Next.js dashboards | Built later (milestone 6) |
-| Paystack/Flutterwave webhooks as source of truth | Rules done (`payments.ts`); provider integration built later |
-| FCM, email, Termii | Built later (milestone 9); env vars templated |
-| KaTeX, server-side PDFs | Built later |
-| Analytics events in own DB | Built later (milestone 9) |
+| Next.js dashboards | Done | `apps/dashboard` (parent, teacher, school, admin/CMS, public challenge, privacy/terms) |
+| Paystack/Flutterwave webhooks as source of truth | Done (fakes + optional live test keys) | `gateway.ts`, webhooks, `npm run payment:sandbox` |
+| FCM, email, Termii | Interfaces + fakes done; production providers need keys |
+| KaTeX, server-side PDFs | Done | Student MathText, dashboard MathPreview, report/invoice PDFs |
+| Analytics events in own DB | Done | `analytics_events`, KPI dashboard |
 | Hosting near West Africa + CDN | Needs a person (see `OPERATIONS.md`) |
 
 ## 8. Brand

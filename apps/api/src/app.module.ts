@@ -29,8 +29,8 @@ import { ContentController } from "./modules/content/content.controller";
 import { ContentService } from "./modules/content/content.service";
 import { ImportService } from "./modules/content/import.service";
 import { ExamCatalog } from "./modules/exams/exam-catalog.service";
-import { ConsentController, ProfileController, SchoolController } from "./modules/people/people.controller";
-import { ParentService, SchoolService } from "./modules/people/people.service";
+import { ConsentController, ProfileController, SchoolController, SupportController } from "./modules/people/people.controller";
+import { ParentService, SchoolService, SupportService } from "./modules/people/people.service";
 import { ProfileService } from "./modules/profile/profile.service";
 import { SessionController } from "./modules/sessions/session.controller";
 import { SessionService } from "./modules/sessions/session.service";
@@ -69,6 +69,8 @@ import { AnalyticsController, KpiController } from "./modules/analytics/analytic
 import { HealthController } from "./modules/ops/health.controller";
 import { AnalyticsService } from "./modules/analytics/analytics.service";
 import { KpiService } from "./modules/analytics/kpi.service";
+import { PrivacyController } from "./modules/privacy/privacy.controller";
+import { PrivacyService } from "./modules/privacy/privacy.service";
 import { NotificationController } from "./modules/notifications/notification.controller";
 import { NotificationService } from "./modules/notifications/notification.service";
 import { ResultController } from "./modules/results/result.controller";
@@ -107,6 +109,7 @@ export class AppModule {
       ConsentService,
       ParentService,
       SchoolService,
+      SupportService,
       ProfileService,
       ExamCatalog,
       ContentService,
@@ -141,10 +144,11 @@ export class AppModule {
       KpiService,
       NotificationService,
       ResultService,
+      PrivacyService,
     ];
     return {
       module: AppModule,
-      controllers: [AuthController, ConsentController, SchoolController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController, GamificationController, GroupController, SharingController, PublicSharingController, AnalyticsController, KpiController, NotificationController, ResultController, HealthController],
+      controllers: [AuthController, ConsentController, SchoolController, SupportController, ProfileController, ContentController, SessionController, ReportController, PracticeController, BillingController, WebhookController, BillingAdminController, SchoolBillingController, ResellerController, ClassController, StudentClassController, SchoolDashboardController, ParentDashboardController, GamificationController, GroupController, SharingController, PublicSharingController, AnalyticsController, KpiController, NotificationController, ResultController, PrivacyController, HealthController],
       providers: [
         { provide: DB, useValue: deps.db },
         { provide: CONFIG, useValue: deps.config },

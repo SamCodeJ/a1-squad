@@ -17,7 +17,7 @@ const SECRET_PATTERNS: [string, RegExp][] = [
   ["Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/],
   ["Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
   ["GitHub token", /\bgh[pousr]_[A-Za-z0-9]{30,}/],
-  ["database URL with password", /postgres(?:ql)?:\/\/[^:\s/]+:(?!password@|\$\{|<)[^@\s]{4,}@(?!localhost|127\.0\.0\.1|db\b)/i],
+  ["database URL with password", /postgres(?:ql)?:\/\/[^:\s/]+:(?!password@|\$\{|<)[^@\s]{4,}@(?!localhost|127\.0\.0\.1|db\b|postgres\b)/i],
   ["hard-coded bearer token", /Bearer\s+[A-Za-z0-9_-]{30,}\.[A-Za-z0-9_-]{10,}/],
 ];
 

@@ -5,6 +5,23 @@
   "description": "A1 Squad domain rules: exam config, scoring, prediction, entitlements, safety, RBAC, payments. Pure TypeScript, shared by API, apps and dashboards.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "react-native": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "react-native": "./src/client.ts",
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "client": ["dist/client.d.ts"]
+    }
+  },
   "scripts": {
     "build": "tsc -b"
   }

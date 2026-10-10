@@ -2,6 +2,38 @@
 
 Covers the non-functional requirements in `PROJECT_CONTEXT.md` section 6 that are about running the system rather than writing features. Items marked **[ACTION]** need a person with cloud/vendor access; they cannot be done from the repository.
 
+## 0. Day-to-day operations (Release 1 deliverable)
+
+Work these from the admin CMS (`http://localhost:3001/admin` locally, or the staging host). Every change is audited (`/admin/audit`).
+
+### Import questions
+1. Open **Import**. Choose format A (Readefined blocks), format B (one block per question) or CSV.
+2. Paste or upload. **Preview** shows row errors; nothing is saved yet.
+3. **Commit** creates drafts only. Students never see a draft.
+
+### Review workflow
+1. **Questions** → filter **in review**.
+2. Open a question. Check the stem, options, worked solution and KaTeX preview.
+3. Optional: **Ask AI for a draft solution**. Accept or reject; a draft is never applied on its own.
+4. **Approve** (a different person from the author) or **Send back** with a note. **Retire** a live question if it is wrong; the old approved version keeps serving until the new one is approved.
+
+### Create a school licence
+1. A school can send the public form (`/schools/request`). Those rows appear under **Schools → Licence requests**.
+2. **Create a school**, then **Create a school admin** (they sign in with OTP).
+3. **Create a licence** (50 seats or more, or a pilot waiver when seats are under 50). That raises an invoice.
+4. The school pays the card link, or finance marks the invoice paid after a bank transfer. The licence stays `pending` and grants nothing until it is paid.
+5. The school admin assigns seats. A child needs guardian or school-held consent before the school can see results.
+
+### Generate vouchers
+1. **Plans → Voucher batch**. Name the batch, choose how many, generate.
+2. The plain codes appear **once**. Export them immediately to the print vendor or reseller. Afterwards only the last four characters can be seen.
+3. Commission (default 20%) is on **Plans → Reseller commission**. Record a payout after you have paid the reseller.
+
+### Read the KPI dashboard
+Open **KPI**. Pick UTME or WASSCE. The season card is the exam season that contains today; the table is one Lagos week per row (Monday–Sunday).
+
+How to read it: **registered / new students**; **weekly active** (answered at least one question); **diagnostics**; **free-to-paid**; **revenue** (kobo, passes + school invoices, refunds subtracted); **paying schools** and **seats used**; **new users per existing user** (referrals); **score improvement** (first vs latest eligible full mock); **funnel** of students who signed up in the period (diagnostic → paywall → purchase). The numbers come from the records of what happened, not from the event log.
+
 ## 1. Environments
 
 | Env | Purpose | Data |
@@ -23,7 +55,7 @@ Rules: separate databases, secrets and payment keys per environment (Paystack te
 | A03 Injection | Parameterised SQL only; KaTeX/Markdown rendered with sanitising; no `eval` (AI numeric checks use a sandboxed evaluator) | API layer |
 | A04 Insecure design | Server-side scoring, first-attempt rule, shuffled options, answer key never sent to clients | `core/scoring.ts`, `core/clientPayload.ts` |
 | A05 Misconfiguration | Secrets only from environment; `.env` ignored; repo secret scan in tests | `repo-hygiene.test.ts` |
-| A06 Vulnerable components | `npm audit` and Dependabot in CI **[ACTION: enable Dependabot on the GitHub repo]** | CI |
+| A06 Vulnerable components | `npm audit --omit=dev` in CI; Dependabot weekly (`.github/dependabot.yml`) | CI |
 | A07 Authentication failures | OTP attempts/expiry/cooldown, password policy, rate limits on login/OTP | `core/security.ts` |
 | A08 Integrity failures | Payment webhooks verified by HMAC signature and idempotent; migrations checksummed | `core/payments.ts`, `db/migrate.ts` |
 | A09 Logging failures | Append-only audit log for admin actions; no OTPs, passwords or tokens in logs | `audit_log` |
@@ -49,7 +81,7 @@ Rate limits (`RATE_LIMITS` in `core/security.ts`) are enforced in Redis with a s
 ## 5. Data protection operations (NDPA)
 
 - Consent records are in `consents`; withdrawal stops processing immediately (`canProcessStudentData`).
-- Export and deletion requests are rows in `data_requests` with `due_by` = request + 30 days (confirm period with counsel). Deletion anonymises the user row and removes personal content; aggregate, non-identifying statistics may remain.
+- Export and deletion are self-service (`GET /me/data-export`, `POST /me/data-requests/delete`; a linked parent uses `/parent/children/:id/...`). Every request is a row in `data_requests` with `due_by` = request + 30 days (confirm period with counsel). An export is answered at once (3 a day per person). A deletion waits `ACCOUNT_DELETION_GRACE_DAYS` (default 7; the requester can cancel), then a sweep running every 10 minutes carries it out: personal content is deleted and the user row is anonymised (no phone, email, name, birth date or password; nickname `gone-...`). Test results, answers, passes and payments stay pointing at the anonymous account, and consent records stay, closed. `PERSONAL_DATA_HOLDINGS` in `privacy.service.ts` lists every table that holds a person's data; a test fails if a new column that points at a user is in neither that list nor the "not personal" list. `GET /admin/data-requests` shows open and overdue requests.
 - No precise location is collected. Share cards and public boards show nickname or first name only.
 - **[ACTION]** Appoint a data protection officer / contact, register as a data controller if required, and have counsel review the privacy and terms placeholders (a Release 1 deliverable).
 
@@ -156,7 +188,7 @@ Structured JSON logs without personal data, request IDs, error tracking (Sentry 
 ### Security review (what was checked)
 - Deny by default: a test enumerates every route and calls it signed out. Anything that does not answer 401 must be on the reviewed public list (login, registration, OTP, token refresh and logout, consent links, schools and exams lists, licence requests, payment webhooks, public challenge links, referral short links, health). A new public route fails the test until it is added there on purpose.
 - Result slips, the KPI dashboard and the moderation queue refuse students and content reviewers (tested). Slips are viewed only through an audited call and are deleted after the decision.
-- Dependencies: `npm audit --omit=dev` (what ships) reports 0 vulnerabilities. A full `npm audit` reports issues only in the **test toolchain** (vitest, vite, esbuild, tinypool); they are not in the deployed API. Upgrade vitest to 3.x or later on a branch, after the front-end work, and rerun the full suite.
+- Dependencies: `npm audit --omit=dev --workspace=@a1/api` (what the API ships) reports 0 vulnerabilities. A full-repo `npm audit` reports issues in Expo/Metro/KaTeX (student app toolchain) and in the test toolchain (vitest). Dependabot opens weekly PRs. Do not force-upgrade Expo or KaTeX on this branch without a device pass.
 - Still needs a person **[ACTION]**: an external penetration test before the pilot, secret rotation procedure, and enabling Dependabot on the repository.
 
 ### Accessibility, low-end devices and data use (to run on the apps, not the API)

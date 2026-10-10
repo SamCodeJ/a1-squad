@@ -170,4 +170,78 @@ export class SchoolService {
       return { status: approve ? "verified" : "rejected" };
     });
   }
+
+  async listAll(actor: AuthUser) {
+    if (!userCan(actor, "admin:schools:manage")) return forbidden();
+    return all<{ id: string; name: string; state: string | null; lga: string | null; listed: boolean; status: string; created_at: Date }>(
+      this.db,
+      "SELECT id, name, state, lga, listed, status, created_at FROM schools ORDER BY name",
+    );
+  }
+
+  async listLicenceRequests(actor: AuthUser) {
+    if (!userCan(actor, "admin:schools:manage")) return forbidden();
+    return all<{ id: string; school_name: string; contact_name: string; contact_phone: string | null; contact_email: string | null; estimated_students: number | null; status: string; created_at: Date }>(
+      this.db,
+      "SELECT id, school_name, contact_name, contact_phone, contact_email, estimated_students, status, created_at FROM school_licence_requests ORDER BY created_at DESC LIMIT 200",
+    );
+  }
+}
+
+/** Search and force-sign-out for support (R1.13). Refunds and grants live on the billing admin. */
+@Injectable()
+export class SupportService {
+  constructor(
+    @Inject(DB) private db: Db,
+    @Inject(AuditService) private audit: AuditService,
+  ) {}
+
+  async search(actor: AuthUser, q: string) {
+    if (!userCan(actor, "admin:users:support")) return forbidden();
+    const term = q.trim();
+    if (term.length < 2) return [];
+    const phone = normalisePhone(term);
+    const like = "%" + term.replace(/[%_\\]/g, "\\$&") + "%";
+    const rows = await all<{ id: string; nickname: string; phone: string | null; email: string | null; status: string; created_at: Date }>(
+      this.db,
+      `SELECT id, nickname, phone, email, status, created_at FROM users
+       WHERE deleted_at IS NULL AND (
+         nickname ILIKE $1 OR coalesce(email,'') ILIKE $1 OR id::text = $2
+         ${phone ? "OR phone = $3" : ""}
+       )
+       ORDER BY created_at DESC LIMIT 30`,
+      phone ? [like, term, phone] : [like, term],
+    );
+    const roles = await all<{ user_id: string; role: string; school_id: string | null; verified_at: Date | null }>(
+      this.db,
+      `SELECT user_id, role, school_id, verified_at FROM user_roles WHERE user_id = ANY($1::uuid[])`,
+      [rows.map((r) => r.id)],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      nickname: r.nickname,
+      status: r.status,
+      phone: r.phone ? maskContact(r.phone) : null,
+      email: r.email ? maskContact(r.email) : null,
+      createdAt: r.created_at,
+      roles: roles.filter((x) => x.user_id === r.id).map((x) => ({ role: x.role, schoolId: x.school_id, verified: !!x.verified_at })),
+    }));
+  }
+
+  async revokeSessions(actor: AuthUser, userId: string, reason: string, ip?: string) {
+    if (!userCan(actor, "admin:users:support")) return forbidden();
+    const user = await one<{ id: string }>(this.db, "SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL", [userId]);
+    if (!user) return notFound("user_not_found");
+    const closed = await this.db.query("UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL RETURNING 1 AS x", [userId]);
+    await this.audit.record(actor, "admin:users:support", { type: "user", id: userId }, { after: { revokedSessions: true, reason } }, ip);
+    return { ok: true, sessionsClosed: closed.rows.length };
+  }
+}
+
+function maskContact(value: string): string {
+  if (value.includes("@")) {
+    const [name, domain] = value.split("@");
+    return (name?.[0] ?? "*") + "***@" + (domain ?? "");
+  }
+  return value.length < 8 ? "***" : value.slice(0, 7) + "***" + value.slice(-4);
 }

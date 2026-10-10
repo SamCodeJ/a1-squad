@@ -8,6 +8,7 @@ import { SessionService } from "./modules/sessions/session.service";
 import { ReferralService } from "./modules/sharing/referral.service";
 import { ParentReportService } from "./modules/classes/parent-report.service";
 import { NotificationService } from "./modules/notifications/notification.service";
+import { PrivacyService } from "./modules/privacy/privacy.service";
 import { loadConfig } from "./common/platform";
 import { Db, fromPglite, fromPgPool } from "./db/db";
 import { loadMigrations, migrate } from "./db/migrate";
@@ -36,7 +37,7 @@ async function bootstrap() {
   if (seedOnStart && config.APP_ENV !== "production") await seed(db);
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot({ db, config }), { bodyParser: false });
-  configureApp(app, { trustProxy: 1 /* behind the load balancer: req.ip is the client */, corsOrigins: [config.PUBLIC_WEB_URL] });
+  configureApp(app, { trustProxy: 1 /* behind the load balancer: req.ip is the client */, corsOrigins: [config.PUBLIC_WEB_URL, ...config.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)] });
   await app.listen(config.PORT);
   // housekeeping: finish timed tests whose time is up, close abandoned ones
   const sessions = app.get(SessionService);
@@ -50,6 +51,9 @@ async function bootstrap() {
   // reminders, streak warnings, comebacks, due work, challenge results, exam countdowns: de-duplicated and claimed per message, so several instances are safe
   const notifications = app.get(NotificationService);
   setInterval(() => void notifications.runDue().catch((e) => console.error("notification run failed", e)), 5 * 60_000).unref();
+  // account deletions whose cooling-off period has ended; each request is claimed before it runs, so several instances are safe
+  const privacy = app.get(PrivacyService);
+  setInterval(() => void privacy.runDue().catch((e) => console.error("deletion run failed", e)), 10 * 60_000).unref();
   // eslint-disable-next-line no-console
   console.log(`A1 Squad API listening on :${config.PORT} (${config.APP_ENV})`);
 }

@@ -6,3 +6,8 @@ dist/
 !.env.example
 coverage/
 .DS_Store
+.next/
+.expo/
+.data/
+apps/student/dist/
+*.log

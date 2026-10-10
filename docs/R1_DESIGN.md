@@ -349,4 +349,4 @@ Defaults below are what I will build unless told otherwise.
 - **Health**: public `GET /health` and `GET /ready`.
 - **Route sweep test**: `apps/api/test/hardening.test.ts` calls every registered route signed out and fails on any unexpected non-401, which makes "deny by default" a checked property rather than a convention.
 - **Load script**: `scripts/load-test.mjs` (no dependencies), with p95 and error-rate targets that fail the run.
-- **Not done here**: accessibility, low-end device and data-use measurement need the apps (OPERATIONS.md section 12 lists the checks and targets); external penetration test; vitest toolchain upgrade (dev-only advisories).
+- **Not done here**: accessibility, low-end device and data-use measurement need physical phones (OPERATIONS.md section 12); external penetration test; hosting the staging environment. The apps, OpenAPI (`GET /docs`), one-command start, Dependabot and the CMS screens listed in R1.13 are in the repo.

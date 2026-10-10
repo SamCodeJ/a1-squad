@@ -22,3 +22,7 @@ jobs:
         run: npm test
       - name: Build packages and theme CSS
         run: npm run build
+      - name: Dashboard typecheck
+        run: npm run typecheck --workspace=@a1/dashboard
+      - name: Production-dependency audit (API)
+        run: npm audit --omit=dev --workspace=@a1/api

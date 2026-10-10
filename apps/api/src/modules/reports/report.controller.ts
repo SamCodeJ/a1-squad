@@ -90,6 +90,18 @@ export class ReportController {
 
   // ---- admin CMS: cut-off editor
   @Authorize("admin:exams:configure")
+  @Get("admin/institutions")
+  institutions(@CurrentUser() u: AuthUser) {
+    return this.targets.listInstitutions(u);
+  }
+
+  @Authorize("admin:exams:configure")
+  @Get("admin/courses")
+  courses(@CurrentUser() u: AuthUser) {
+    return this.targets.listCourses(u);
+  }
+
+  @Authorize("admin:exams:configure")
   @Get("admin/cutoffs")
   adminCutoffs(@CurrentUser() u: AuthUser, @Query() q: Record<string, string>) {
     return this.targets.listAll(u, parse(z.object({ exam: exam.optional(), q: z.string().max(100).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), offset: z.coerce.number().int().min(0).optional() }), q));

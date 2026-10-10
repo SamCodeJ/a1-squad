@@ -4,7 +4,8 @@ import { Authorize, AuthUser, CurrentUser, Public, RateLimited } from "../../com
 import { parse } from "../../common/errors";
 import { ConsentService } from "../consent/consent.service";
 import { ProfileService } from "../profile/profile.service";
-import { ParentService, SchoolService } from "./people.service";
+import { ParentService, SchoolService, SupportService } from "./people.service";
+import { AuditService } from "../../common/audit.service";
 
 const phone = z.string().trim().min(8).max(20);
 const ip = (req: { ip?: string }) => req.ip;
@@ -136,6 +137,46 @@ export class SchoolController {
   decide(@CurrentUser() u: AuthUser, @Param("id", new ParseUUIDPipe()) id: string, @Param("userId", new ParseUUIDPipe()) userId: string, @Body() body: unknown, @Req() req: { ip?: string }) {
     const b = parse(z.object({ approve: z.boolean(), note: z.string().max(300).optional() }), body);
     return this.schools.decideTeacher(u, id, userId, b.approve, b.note, ip(req));
+  }
+
+  @Authorize("admin:schools:manage")
+  @Get("admin/schools")
+  list(@CurrentUser() u: AuthUser) {
+    return this.schools.listAll(u);
+  }
+
+  @Authorize("admin:schools:manage")
+  @Get("admin/licence-requests")
+  requests(@CurrentUser() u: AuthUser) {
+    return this.schools.listLicenceRequests(u);
+  }
+}
+
+@Controller("admin")
+export class SupportController {
+  constructor(
+    @Inject(SupportService) private support: SupportService,
+    @Inject(AuditService) private audit: AuditService,
+  ) {}
+
+  @Authorize("admin:users:support")
+  @Get("users")
+  search(@CurrentUser() u: AuthUser, @Query("q") q = "") {
+    return this.support.search(u, q);
+  }
+
+  @Authorize("admin:users:support")
+  @Post("users/:id/revoke-sessions")
+  @HttpCode(200)
+  revoke(@CurrentUser() u: AuthUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() body: unknown, @Req() req: { ip?: string }) {
+    return this.support.revokeSessions(u, id, parse(z.object({ reason: z.string().min(3).max(300) }), body).reason, ip(req));
+  }
+
+  @Authorize("admin:audit:read")
+  @Get("audit-log")
+  auditLog(@Query() q: Record<string, string>) {
+    const f = parse(z.object({ limit: z.coerce.number().int().min(1).max(200).optional(), permission: z.string().max(80).optional(), targetType: z.string().max(40).optional() }), q);
+    return this.audit.list(f);
   }
 }
 

@@ -65,6 +65,10 @@ export const configSchema = z.object({
   /** Keyed-hash pepper for voucher codes. Falls back to a value derived from OTP_PEPPER. */
   VOUCHER_PEPPER: z.string().min(16).optional(),
   PUBLIC_WEB_URL: z.string().default("http://localhost:3001"),
+  /** Extra browser origins allowed to call the API (comma separated), e.g. the student web app. PUBLIC_WEB_URL is always allowed. */
+  CORS_ORIGINS: z.string().default("http://localhost:8081"),
+  /** A requested account deletion waits this long (and can be cancelled) before it is carried out. */
+  ACCOUNT_DELETION_GRACE_DAYS: z.coerce.number().int().min(0).max(30).default(7),
   MIN_SIGNUP_AGE: z.coerce.number().default(10),
   /** Most students in one friend group (R1.8: configurable, 50 by default). */
   GROUP_MAX_SIZE: z.coerce.number().int().min(2).max(500).default(50),

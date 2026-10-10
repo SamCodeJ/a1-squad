@@ -1,0 +1,18 @@
+{
+  "name": "@a1/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed A1 Squad API client shared by the student app and the web dashboards. Depends only on fetch.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "react-native": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

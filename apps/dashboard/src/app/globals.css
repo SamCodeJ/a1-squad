@@ -1,0 +1,248 @@
+/* Layout only. Colours come from @a1/theme via CSS variables injected in layout.tsx. */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--a1-background);
+  color: var(--a1-text-primary);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+a {
+  color: var(--a1-link);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 0.5rem;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 1.75rem;
+}
+h2 {
+  font-size: 1.25rem;
+}
+
+.muted {
+  color: var(--a1-text-secondary);
+}
+.small {
+  font-size: 0.875rem;
+}
+.err {
+  color: var(--a1-error-text);
+}
+.pad {
+  padding: 2rem;
+}
+
+.hero {
+  max-width: 40rem;
+  margin: 3rem auto;
+  padding: 0 1.5rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.brand-block {
+  background: var(--a1-primary);
+  color: var(--a1-on-primary);
+  border-radius: 1rem;
+  padding: 1.5rem;
+}
+
+.btn {
+  min-height: 48px;
+  padding: 0.6rem 1.1rem;
+  border-radius: 0.75rem;
+  border: 2px solid transparent;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--a1-primary);
+  color: var(--a1-on-primary);
+}
+.btn-secondary {
+  background: transparent;
+  color: var(--a1-link);
+  border-color: var(--a1-border);
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--a1-link);
+}
+.btn-danger {
+  background: var(--a1-error);
+  color: var(--a1-on-error);
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+}
+.field-label {
+  font-weight: 700;
+}
+.field input,
+.field textarea,
+.field select {
+  min-height: 48px;
+  padding: 0.6rem 0.8rem;
+  border: 2px solid var(--a1-border);
+  border-radius: 0.75rem;
+  background: var(--a1-background);
+  color: var(--a1-text-primary);
+  font-size: 1rem;
+}
+
+.card {
+  background: var(--a1-surface);
+  border: 1px solid var(--a1-divider);
+  border-radius: 1rem;
+  padding: 1rem 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.banner {
+  border-left: 4px solid var(--a1-primary);
+  background: var(--a1-surface);
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+}
+.banner-error {
+  border-left-color: var(--a1-error);
+}
+
+.chip {
+  min-height: 40px;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 2px solid var(--a1-border);
+  background: var(--a1-background);
+  color: var(--a1-text-primary);
+  cursor: pointer;
+}
+.chip-on {
+  background: var(--a1-primary);
+  color: var(--a1-on-primary);
+  border-color: var(--a1-primary);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.6rem 0.5rem;
+  border-bottom: 1px solid var(--a1-divider);
+}
+th {
+  color: var(--a1-text-secondary);
+  font-weight: 600;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 15rem 1fr;
+  min-height: 100vh;
+}
+.shell aside {
+  background: var(--a1-primary);
+  color: var(--a1-on-primary);
+  padding: 1.25rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.shell aside a,
+.shell aside .brand,
+.shell aside .muted,
+.shell aside button {
+  color: var(--a1-on-primary);
+}
+.brand {
+  font-weight: 800;
+  font-size: 1.25rem;
+  text-decoration: none;
+}
+.shell nav {
+  display: grid;
+  gap: 0.25rem;
+}
+.shell nav a {
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.5rem;
+  text-decoration: none;
+}
+.shell nav a.nav-on,
+.shell nav a:hover {
+  background: var(--a1-surface);
+  color: var(--a1-text-primary);
+}
+.shell main {
+  padding: 1.5rem;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.legal {
+  max-width: 44rem;
+  margin: 2rem auto;
+  padding: 0 1.5rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.gold {
+  background: var(--a1-accent-gold);
+  color: var(--a1-on-accent-gold);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-weight: 700;
+  display: inline-block;
+}
+
+@media (max-width: 720px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+}

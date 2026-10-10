@@ -1,0 +1,25 @@
+{
+  "name": "@a1/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A1 Squad web: teacher, school, parent and platform admin dashboards, content manager, and public challenge pages (Next.js).",
+  "scripts": {
+    "dev": "next dev --webpack -p 3001",
+    "build": "next build --webpack",
+    "start": "next start -p 3001",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@a1/client": "*",
+    "@a1/core": "*",
+    "@a1/theme": "*",
+    "katex": "^0.16.22",
+    "next": "^16.4.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0"
+  }
+}

@@ -111,6 +111,19 @@ export class TargetService {
 
   // ------------------------------------------------------------ admin CMS (audited)
 
+  async listInstitutions(actor: AuthUser) {
+    if (!userCan(actor, "admin:exams:configure")) return forbidden();
+    return all<{ id: string; name: string; short_name: string | null; kind: string; state: string | null; active: boolean }>(
+      this.db,
+      "SELECT id, name, short_name, kind, state, active FROM institutions ORDER BY name",
+    );
+  }
+
+  async listCourses(actor: AuthUser) {
+    if (!userCan(actor, "admin:exams:configure")) return forbidden();
+    return all<{ id: string; name: string; active: boolean }>(this.db, "SELECT id, name, active FROM courses ORDER BY name");
+  }
+
   async listAll(actor: AuthUser, f: { exam?: ExamId; q?: string; limit?: number; offset?: number }) {
     if (!userCan(actor, "admin:exams:configure")) return forbidden();
     const params: unknown[] = [];

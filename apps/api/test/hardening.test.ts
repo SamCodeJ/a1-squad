@@ -129,6 +129,8 @@ const EXPECTED_OPEN = [
   /^POST \/auth\/(otp\/request|otp\/verify|register\/\w+|login\/\w+|password\/\w+|forgot\/\w+)/,
   /^GET \/health/,
   /^GET \/ready/,
+  /^GET \/openapi\.json$/,
+  /^GET \/docs$/,
   /^POST \/webhooks\/\w+/,
   /^(GET|POST) \/challenges\//,
   /^POST \/consent\//,
@@ -171,6 +173,18 @@ describe("health checks", () => {
   it("/health and /ready answer without signing in and reveal nothing else", async () => {
     expect((await env.api().get("/health").expect(200)).body).toEqual({ status: "ok" });
     expect((await env.api().get("/ready").expect(200)).body).toEqual({ status: "ready" });
+  });
+
+  it("/openapi.json lists the live routes and /docs is readable without signing in", async () => {
+    const spec = (await env.api().get("/openapi.json").expect(200)).body;
+    expect(spec.openapi).toMatch(/^3\./);
+    expect(spec.info.title).toMatch(/A1 Squad/i);
+    expect(spec.paths["/health"].get).toBeTruthy();
+    expect(spec.paths["/admin/kpi"].get.security).toEqual([{ bearer: [] }]);
+    expect(spec.paths["/auth/login"].post.security).toEqual([]);
+    const html = await env.api().get("/docs").expect(200);
+    expect(String(html.text)).toContain("A1 Squad API");
+    expect(String(html.text)).toContain("/health");
   });
 });
 

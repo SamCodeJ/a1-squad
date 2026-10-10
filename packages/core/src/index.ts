@@ -29,3 +29,4 @@ export * from "./pricing";
 export * from "./planconfig";
 export * from "./gamification";
 export * from "./notifications";
+export * from "./mathtext";

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Permission, Role, authorize, requiresAudit } from "@a1/core";
-import { DB, Db } from "../db/db";
+import { DB, Db, all } from "../db/db";
 import { AuthUser } from "./auth";
 
 const SECRET_KEYS = /passw|otp|secret|token|hash|pin$|api_?key/i;
@@ -51,5 +51,37 @@ export class AuditService {
   /** Record only when the permission is one the policy says must be audited. */
   async recordIfRequired(actor: AuthUser, permission: Permission, target: { type: string; id: string }, snapshot?: { before?: unknown; after?: unknown }, ip?: string, db?: Db) {
     if (requiresAudit(permission)) await this.record(actor, permission, target, snapshot, ip, db);
+  }
+
+  async list(opts: { limit?: number; permission?: string; targetType?: string } = {}) {
+    const params: unknown[] = [];
+    const conds: string[] = [];
+    if (opts.permission) {
+      params.push(opts.permission);
+      conds.push(`permission = $${params.length}`);
+    }
+    if (opts.targetType) {
+      params.push(opts.targetType);
+      conds.push(`target_type = $${params.length}`);
+    }
+    params.push(Math.min(opts.limit ?? 50, 200));
+    return all<{ at: Date; actor_id: string; actor_role: string; permission: string; target_type: string; target_id: string; before: unknown; after: unknown }>(
+      this.db,
+      `SELECT at, actor_id, actor_role, permission, target_type, target_id, before, after
+       FROM audit_log ${conds.length ? "WHERE " + conds.join(" AND ") : ""}
+       ORDER BY at DESC LIMIT $${params.length}`,
+      params,
+    ).then((rows) =>
+      rows.map((r) => ({
+        at: r.at,
+        actorId: r.actor_id,
+        actorRole: r.actor_role,
+        permission: r.permission,
+        targetType: r.target_type,
+        targetId: r.target_id,
+        before: r.before,
+        after: r.after,
+      })),
+    );
   }
 }

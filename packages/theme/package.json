@@ -5,6 +5,13 @@
   "description": "A1 Squad 'Royal Gold' design tokens - the single source of colour for Android, student web and dashboards.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "react-native": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "scripts": {
     "build": "tsc -b && node scripts/build-css.mjs"
   }
